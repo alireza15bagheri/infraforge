@@ -1,0 +1,154 @@
+# InfraForge
+
+> A local-first, GitOps-operated Kubernetes platform built to demonstrate the full DevOps lifecycle: **provision → package → deploy → secure → observe → release → recover**.
+
+**Status: Planning baseline (2026-12-18).** No implementation exists yet. This repository currently contains the plan, decisions, guardrails, and operational scaffolding that will drive implementation. The quickstart below is a target flow, not a working procedure until Phase 1 is complete.
+
+## Executive overview
+
+InfraForge is a portfolio-grade platform-engineering project. It runs a deliberately small HTTP reference workload (`forge-api`) on a single-node `kind` cluster on Linux, delivers it through GitHub Actions and Argo CD, observes it with Prometheus and Grafana, releases it with Argo Rollouts canaries, and proves recovery through backup/restore, load, and controlled failure exercises.
+
+The workload is intentionally minimal. **The platform is the product.**
+
+## What this demonstrates
+
+- Reproducible local Kubernetes infrastructure with pinned tool and image versions.
+- Immutable container images: multi-stage builds, non-root runtime, read-only root filesystem, digest-pinned deployment.
+- GitOps delivery with Argo CD: Git is the source of truth, drift is detected and reconciled, rollback is a `git revert`.
+- A CI supply chain: tests, vulnerability scanning, SBOM generation, keyless signing, and digest promotion.
+- Observability and SRE foundations: golden-signal dashboards, SLIs/SLOs, error budgets, burn-rate alerts, and runbooks.
+- Progressive delivery: Argo Rollouts canary analysis driven by real Prometheus metrics, with automatic rollback of unhealthy releases.
+- Reliability engineering: PVC backup/restore, controlled failure injection, k6 load tests, HPA behavior, incident simulation, MTTR, and a blameless postmortem.
+- Documentation as an artifact: ADRs, runbooks, evidence, and a bring-up guide a reviewer can follow.
+
+## Architecture at a glance
+
+```text
+Developer workstation (Linux / WSL2)
+  git push, kubectl, curl, k6, cosign verify
+        │
+        ▼
+GitHub repository ──► GitHub Actions ──► Trivy / Syft / Cosign ──► GHCR (digest)
+        │                                                              │
+        │ GitOps PR updates digest                                     │
+        ▼                                                              │
+Argo CD (app-of-apps) ──► Argo Rollouts canary ──► Prometheus analysis
+        │                                              │
+        ▼                                              ▼
+kind cluster: forge-dev / forge-staging / forge-prod  Prometheus + Grafana + Alertmanager
+  workload: forge-api + minimal status page           observability namespace
+  platform: Argo CD, Rollouts, Sealed Secrets, ingress-nginx, metrics-server
+```
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for layers, state boundaries, trust boundaries, and failure domains.
+
+## Constraints and locked defaults
+
+| Area | Baseline |
+|------|----------|
+| Host | Linux (Debian/Ubuntu or RHEL family; exact distro recorded in Phase 1). Windows users run the same bash steps in WSL2. |
+| Memory | **6 GB working baseline**; **4 GB constrained profile**. 8 GB is recommended for stretch components. No cloud or paid resources. |
+| Cluster | Local single-node `kind` cluster named `infraforge` only. |
+| Cost | **$0/month**. No cloud accounts, domain, or TLS dependency in the core lifecycle. |
+| Time | 5–8 hours/week over approximately 16 weeks. |
+| Repository | Monorepo: `platform/`, `workloads/`, `charts/`, `gitops/`, `infra/`, `scripts/`, `docs/`. |
+| Demo surface | Minimal status page served by `forge-api` at `/`; no separate product frontend. |
+| Environments | One cluster with `forge-dev`, `forge-staging`, and `forge-prod` namespaces/overlays. Not separate clusters. |
+| CI / registry | GitHub Actions + GHCR + keyless Cosign. Requires a GitHub remote and `gh` authentication before Phase 5. |
+
+The 4 GB profile is a real constraint, not a marketing claim: the full lifecycle (kind control plane + Argo CD + observability + Rollouts + ingress) is sized for 6 GB. On 4 GB, the plan gates heavier components and defers stretch add-ons. See ADR-0002 in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+**Pinning policy:** never use `latest` tags. Images deployed to the cluster are referenced by digest, Helm charts by exact version, base images by digest, and GitHub Actions by full commit SHA (with a version comment). See [`AGENTS.md`](AGENTS.md).
+
+## Non-goals
+
+- Building a feature-rich business application, product frontend, billing, or multi-tenant SaaS.
+- Cloud-first infrastructure, managed Kubernetes, or recurring cloud spend in the core plan.
+- Service mesh, secrets vault, multi-cluster operation, external job store, or advanced telemetry as blocking requirements.
+- Certification pursuit without working, verifiable artifacts.
+- Treating manual dashboard inspection as sufficient evidence.
+
+## Planned repository layout
+
+```text
+.
+├── README.md
+├── ROADMAP.md
+├── AGENTS.md
+├── CHANGELOG.md
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── DECISIONS.md
+│   ├── EXECUTION_PLAN.md
+│   ├── RUNBOOK.md
+│   ├── POSTMORTEMS/
+│   │   └── TEMPLATE.md
+│   └── evidence/
+│       └── README.md
+├── platform/                 # kind config, namespaces, platform add-on values
+├── workloads/forge-api/      # minimal reference service, Dockerfile, tests
+├── charts/forge-api/         # Helm chart + environments/{dev,staging,prod}/values.yaml (Phase 3)
+├── gitops/                   # app-of-apps root and Application manifests (Phase 4)
+├── infra/                    # OpenTofu code (Phase 6)
+├── scripts/                  # deterministic verification and bootstrap helpers
+├── load/k6/                  # k6 load tests (Phase 9)
+└── Taskfile.yml              # bring-up/verify/teardown entry points (Phase 10)
+```
+
+Planning-only files are the only files present now. Directories above are targets for the phases that create them.
+
+## Quickstart (placeholder target flow)
+
+> **Not runnable yet.** Phase 1 creates the cluster and workload; Phase 10 validates this flow from a clean clone. Until then, treat the commands as the target contract.
+
+Target flow after Phase 10:
+
+```bash
+git clone <repo-url> infraforge
+cd infraforge
+
+# 1. Confirm pinned tools (install steps in docs/TOOLS.md), then create cluster and platform
+task tools-check
+task bootstrap
+
+# 2. Confirm the cluster and GitOps state
+kubectl --context kind-infraforge get nodes
+kubectl --context kind-infraforge -n argocd get applications
+
+# 3. Smoke-test the workload through the local ingress
+curl -fsS -H 'Host: forge.local' http://localhost/healthz
+curl -fsS -H 'Host: forge.local' http://localhost/readyz
+curl -fsS -H 'Host: forge.local' http://localhost/version
+
+# 4. Open the minimal status page
+# Add "127.0.0.1 forge.local" to /etc/hosts, then browse http://forge.local/
+
+# 5. Tear down the local cluster
+task destroy
+```
+
+Windows users run the same bash flow inside WSL2. No step requires cloud credentials.
+
+## Documentation map
+
+| Document | Purpose |
+|----------|---------|
+| [`ROADMAP.md`](ROADMAP.md) | Phase-level scope, dependency order, exit criteria, timeboxes, non-goals, stretch goals. |
+| [`docs/EXECUTION_PLAN.md`](docs/EXECUTION_PLAN.md) | Granular, standalone step checklist with verification and rollback checks. |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, stateful data boundaries, trust boundaries, resource budget, failure domains. |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | ADR index and provisional/accepted decisions. |
+| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | Health checks, alert response, recovery procedures, incident process. |
+| [`docs/POSTMORTEMS/TEMPLATE.md`](docs/POSTMORTEMS/TEMPLATE.md) | Blameless postmortem template with MTTR and action-item tracking. |
+| [`docs/evidence/README.md`](docs/evidence/README.md) | Evidence policy, structure, and index for verified outcomes. |
+| [`AGENTS.md`](AGENTS.md) | Guardrails for AI-assisted implementation. |
+| [`CHANGELOG.md`](CHANGELOG.md) | Keep a Changelog history, starting with the planning baseline. |
+
+Future docs created by the phases include `docs/TOOLS.md`, `docs/IMAGE.md`, `docs/CI.md`, `docs/GITOPS.md`, `docs/IAC.md`, `docs/slo.md`, `docs/RELIABILITY.md`, `docs/DEMO.md`, and `docs/COST.md`.
+
+## Evidence policy
+
+Claims must be backed by reproducible commands and captured output under `docs/evidence/<phase>/`. Evidence includes the commit SHA, environment, exact command, timestamp, and observed result. No secrets, kubeconfigs, tokens, or fabricated dashboard screenshots. See [`docs/evidence/README.md`](docs/evidence/README.md).
+
+## License
+
+Apache License 2.0. See [`LICENSE`](LICENSE).

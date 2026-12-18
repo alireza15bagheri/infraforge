@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
+once implementation releases begin. Planning milestones use `-planning` suffixes.
+
+## [Unreleased]
+
+### Added
+
+- Nothing yet. Implementation starts with Step 1.1 in `docs/EXECUTION_PLAN.md`.
+
+### Changed
+
+- Audited `docs/EXECUTION_PLAN.md` against the project handoff and roadmap: clarified Phase 8 fault-injection/canary rollback semantics, strengthened Step 1.3/3.1/3.6/7.1 checks and prerequisites, and specified strict verification, WSL2 notes, and demo media expectations.
+
+### Fixed
+
+- Nothing yet.
+
+### Security
+
+- Nothing yet.
+
+## [0.1.0-planning] - 2026-12-18
+
+### Added
+
+- Planning baseline for the local-first, GitOps-operated Kubernetes platform (InfraForge).
+- `README.md`: executive overview, architecture summary, constraints, non-goals, planned layout, placeholder quickstart, and documentation/evidence links.
+- `ROADMAP.md`: 10-phase roadmap with scope, dependency order, timeboxes, exit criteria, resource gates, non-goals, stretch goals, and portfolio narrative.
+- `docs/EXECUTION_PLAN.md`: granular step checklist with standalone verification commands, failure/rollback checks, and documentation targets.
+- `docs/ARCHITECTURE.md`: layer diagram, stateful data boundaries, trust boundaries, resource budget, and failure domains.
+- `docs/DECISIONS.md`: ADR index and initial accepted/provisional decisions, including the 6 GB baseline / 4 GB constrained profile.
+- `docs/RUNBOOK.md` and `docs/POSTMORTEMS/TEMPLATE.md`: starter operational structure, health checks, recovery procedures, and blameless postmortem template with MTTR.
+- `docs/evidence/README.md`: evidence policy and index scaffold.
+- `AGENTS.md`: implementation guardrails (pinning, cross-platform commands, deterministic verification, workload preservation, safety).
+- Locked planning inputs: Linux host (Debian/Ubuntu or RHEL family), 4–6 GB RAM, local `kind` only, $0/month, 5–8 hours/week over ~16 weeks, monorepo plus minimal status page.
+
+### Changed
+
+- N/A — initial planning baseline.
+
+### Security
+
+- No implementation artifacts, secrets, or credentials are included in this planning baseline.
