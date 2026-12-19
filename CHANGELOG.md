@@ -14,6 +14,8 @@ once implementation releases begin. Planning milestones use `-planning` suffixes
 
 ### Changed
 
+- **2026-12-19 — Steps 1.1/1.2 re-verified in WSL2 Ubuntu 26.04; core toolchain pinned:** added `scripts/versions.env` with checksum-verified exact pins for git, Docker Engine, kubectl, kind, Helm, jq, yq, curl, Go, kubeconform, and the digest-pinned kind node image; `scripts/verify-tools.sh --strict` prints `verify_tools_strict=passed` and exits 0. Added WSL2 verification evidence (`docs/evidence/phase-1/1.2-toolchain.txt`) and refreshed the host inventory. **Remaining blocker:** WSL2/Docker see 3.71 GiB (3795 MiB) RAM, below the 4 GiB minimum, so Step 1.3 cannot start until WSL2 memory is raised or another suitable host is used.
+- **2026-12-19 — Step 1.2 blocked:** prerequisite check on the current Windows/Git Bash host confirmed Docker is unavailable and WSL2 is not installed. Recorded the blocker in `docs/EXECUTION_PLAN.md`, `docs/TOOLS.md`, and `docs/evidence/phase-1/1.2-blocked.txt`; no `scripts/versions.env`, tools, or cluster were created.
 - Audited `docs/EXECUTION_PLAN.md` against the project handoff and roadmap: clarified Phase 8 fault-injection/canary rollback semantics, strengthened Step 1.3/3.1/3.6/7.1 checks and prerequisites, and specified strict verification, WSL2 notes, and demo media expectations.
 
 ### Fixed

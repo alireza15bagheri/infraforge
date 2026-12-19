@@ -1,0 +1,19 @@
+# Evidence: 1.2 toolchain prerequisite check (blocked)
+Commit: 0ef4767040b47ea14d63e0aee9d45c110c84e8ec
+Date (UTC): 2026-12-19T16:16:35Z
+Environment: MINGW64_NT-10.0-26300 3.6.10-5a1665c8.x86_64; bash 5.3.15(2)-release (Git Bash/MSYS2 on Windows)
+Command(s):
+  command -v docker
+  docker info
+  wsl.exe --status
+Expected:
+  Docker daemon running; WSL2 installed (or native Linux); Step 1.2 prerequisites satisfied.
+Observed:
+  command -v docker: not found
+  docker info: exit 127
+    /usr/bin/bash: line 7: docker: command not found
+  wsl.exe --status: exit 50
+    The Windows Subsystem for Linux is not installed. You can install by running 'wsl.exe --install'.
+    For more information please visit https://aka.ms/wslinstall
+
+Result: BLOCKED — Step 1.2 prerequisites are not satisfied. No scripts/versions.env was created, no tools were installed, and no cluster was created.

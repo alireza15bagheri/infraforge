@@ -63,7 +63,7 @@ kubectl config current-context   # destructive steps: must print kind-infraforge
 
 ### 1.1 Host inventory and repository baseline
 
-- **Status:** Complete (2026-12-18 UTC). `scripts/verify-tools.sh --inventory` captured the host baseline in `docs/evidence/phase-1/1.1-host-inventory.txt`; `bash -n`, the inventory grep, and `git diff --check` passed. **Step 1.2 is blocked on this host:** execution was in Git Bash on Windows without WSL2 or Docker and with virtualization for a Linux guest unconfirmed. Do not create a cluster or start 1.2 here until the blockers in `docs/TOOLS.md` are resolved.
+- **Status:** Complete (2026-12-18 UTC; re-verified in WSL2 Ubuntu 26.04 on 2026-12-19 UTC). `scripts/verify-tools.sh --inventory` captured the WSL2 baseline in `docs/evidence/phase-1/1.1-host-inventory.txt`; `bash -n`, the inventory grep, and `git diff --check` passed inside WSL2. **Host memory blocker remains:** WSL2/Docker see 3.71 GiB (3795 MiB), below the 4 GiB constrained minimum, so Step 1.3 must not start until WSL2 memory is raised (or a suitable native Linux host is used); see `docs/TOOLS.md`.
 - **Goal:** Record the host OS, architecture, RAM, disk, and container runtime; create the inventory helper and evidence folder; confirm the repo starts clean.
 - **Prerequisites:** Git clone of this repo; bash; no cluster or extra tools required.
 - **Primary artifacts:** `scripts/verify-tools.sh` (supports `--inventory` and `--strict`), `docs/TOOLS.md` (created with host baseline section), `docs/evidence/phase-1/`.
@@ -80,6 +80,7 @@ kubectl config current-context   # destructive steps: must print kind-infraforge
 
 ### 1.2 Install and pin the core toolchain
 
+- **Status:** Complete (2026-12-19 UTC; verification passed in WSL2 Ubuntu 26.04). Installed and checksum-verified `git 2.53.0`, Docker Engine `29.10.2`, `kubectl v1.37.0`, `kind v0.33.0`, Helm `v4.3.3`, `jq 1.8.2`, `yq v4.55.1`, `curl 8.18.0`, Go `1.27.5`, and `kubeconform v0.8.0`; pinned them plus the digest-pinned kind node image in `scripts/versions.env`. `source scripts/versions.env && bash scripts/verify-tools.sh --strict` printed `verify_tools_strict=passed` and exited 0; evidence in `docs/evidence/phase-1/1.2-toolchain.txt`. **Step 1.3 remains blocked** by the host memory finding in `docs/TOOLS.md` (Docker-visible RAM 3.71 GiB / 3795 MiB, below the 4 GiB minimum); do not proceed to 1.3 until that gate is resolved.
 - **Goal:** Install and lock the core versions: `git`, Docker Engine, `kubectl`, `kind`, `helm`, `jq`, `yq`, `curl`, Go, and `kubeconform`.
 - **Prerequisites:** Step 1.1 complete; Docker daemon running; `sudo`/package-manager access if tools are missing; internet access for downloads.
 - **Primary artifacts:** `scripts/versions.env` (exact pinned versions + kind node image), `scripts/verify-tools.sh` (`--strict` fails on missing/mismatched versions), updated `docs/TOOLS.md`.

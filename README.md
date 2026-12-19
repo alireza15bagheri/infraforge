@@ -2,7 +2,7 @@
 
 > A local-first, GitOps-operated Kubernetes platform built to demonstrate the full DevOps lifecycle: **provision → package → deploy → secure → observe → release → recover**.
 
-**Status: Phase 1 in progress (Step 1.1 complete, 2026-12-18).** The repository currently contains the plan, decisions, guardrails, host inventory helper, and baseline evidence; no cluster, workload, or platform manifests exist yet. The quickstart below is a target flow, not a working procedure until Phase 1 is complete. Step 1.2 (toolchain install) is blocked on the current Windows/Git Bash host until a native Linux or WSL2 environment with Docker is available; see [`docs/TOOLS.md`](docs/TOOLS.md).
+**Status: Phase 1 in progress (Steps 1.1–1.2 complete, 2026-12-19).** Steps 1.1 and 1.2 were verified inside WSL2 (Ubuntu 26.04.1 LTS) with native Docker Engine, and `bash scripts/verify-tools.sh --strict` passes against the exact pins in `scripts/versions.env`. The repository currently contains the plan, decisions, guardrails, host inventory helper, pinned toolchain, and Phase 1 evidence; no cluster, workload, or platform manifests exist yet. **Step 1.3 is blocked on host memory:** WSL2/Docker see 3.71 GiB (3795 MiB) RAM, below the 4 GiB constrained minimum, so do not create the cluster until the WSL2 allocation is increased or another suitable host is used; see [`docs/TOOLS.md`](docs/TOOLS.md). The quickstart below is a target flow, not a working procedure until Phase 1 is complete.
 
 ## Executive overview
 
@@ -95,7 +95,7 @@ The 4 GB profile is a real constraint, not a marketing claim: the full lifecycle
 └── Taskfile.yml              # bring-up/verify/teardown entry points (Phase 10)
 ```
 
-Planning-only files are the only files present now. Directories above are targets for the phases that create them.
+Phase 1 artifacts present now: `scripts/verify-tools.sh`, `scripts/versions.env`, `docs/TOOLS.md`, and `docs/evidence/phase-1/`. Directories above are targets for the phases that create them.
 
 ## Quickstart (placeholder target flow)
 
@@ -135,7 +135,7 @@ Windows users run the same bash flow inside WSL2. No step requires cloud credent
 |----------|---------|
 | [`ROADMAP.md`](ROADMAP.md) | Phase-level scope, dependency order, exit criteria, timeboxes, non-goals, stretch goals. |
 | [`docs/EXECUTION_PLAN.md`](docs/EXECUTION_PLAN.md) | Granular, standalone step checklist with verification and rollback checks. |
-| [`docs/TOOLS.md`](docs/TOOLS.md) | Host baseline, Docker-visible memory checks, tool pinning contract, and current execution blockers. |
+| [`docs/TOOLS.md`](docs/TOOLS.md) | Host baseline, Docker-visible memory checks, pinned toolchain and install notes, and current execution blockers. |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, stateful data boundaries, trust boundaries, resource budget, failure domains. |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | ADR index and provisional/accepted decisions. |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | Health checks, alert response, recovery procedures, incident process. |

@@ -1,16 +1,15 @@
 # InfraForge host inventory
-Commit: ee36770ffb38c8b5583b294529148df36453c493
-Date (UTC): 2026-12-18T10:30:02Z
-Environment: Microsoft Windows 11 Pro 10.0.26300 (Git Bash/MSYS2 on Windows; not native Linux or WSL2); MINGW64_NT-10.0-26300 3.6.10-5a1665c8.x86_64 x86_64; bash 5.3.15(2)-release
-OS: Microsoft Windows 11 Pro 10.0.26300 (Git Bash/MSYS2 on Windows; not native Linux or WSL2)
-Kernel: 3.6.10-5a1665c8.x86_64
+Commit: 0ef4767040b47ea14d63e0aee9d45c110c84e8ec
+Date (UTC): 2026-12-19T19:04:28Z
+Environment: Ubuntu 26.04.1 LTS (WSL2); Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; bash 5.3.9(1)-release
+OS: Ubuntu 26.04.1 LTS (WSL2)
+Kernel: 6.18.58.1-microsoft-standard-WSL2
 Architecture: x86_64
-RAM: 7.76 GiB (7948 MiB) total (OS-visible)
-RAM visible to Docker: unavailable (Docker not installed)
-Disk: 464.98 GiB total, 55.71 GiB available (repo filesystem)
-Container runtime: docker not found (Docker Engine/daemon unavailable)
-Virtualization: Windows host: HypervisorPresent=True;VirtualizationFirmwareEnabled=False;VMMonitorModeExtensions=False;SLAT=False
-Tools: git=2.56.1 docker=missing kubectl=missing kind=missing helm=missing jq=missing yq=missing curl=8.23.0 go=missing kubeconform=missing
-Repository state: dirty (6 changed/untracked path(s); capture may include in-progress step artifacts)
-Blocker: running in Git Bash/MSYS2 on Windows, not native Linux or WSL2; use WSL2 (or a Linux host) for cluster steps
-Blocker: Docker Engine/daemon unavailable (docker command not found)
+RAM: 3.71 GiB (3795 MiB) total (OS-visible)
+RAM visible to Docker: 3.71 GiB (3795 MiB)
+Disk: 464.98 GiB total, 63.84 GiB available (repo filesystem)
+Container runtime: Docker version 29.10.2, build 57d3ebd; daemon: accessible
+Virtualization: WSL2 Linux VM under the Windows hypervisor; RAM visible to Docker depends on WSL/Docker memory settings
+Tools: git=2.53.0 docker=29.10.2 kubectl=missing kind=missing helm=missing jq=missing yq=missing curl=8.18.0 go=missing kubeconform=missing
+Repository state: dirty (5 changed/untracked path(s); capture may include in-progress step artifacts)
+Blocker: RAM below the 4 GiB constrained minimum (3795 MiB reported)
