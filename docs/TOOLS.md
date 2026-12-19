@@ -1,6 +1,6 @@
 # InfraForge Toolchain and Host Baseline
 
-**Status:** Steps 1.1 and 1.2 were re-verified inside WSL2 (Ubuntu 26.04.1 LTS) on 2026-12-19 UTC. `scripts/versions.env` pins the core toolchain and `bash scripts/verify-tools.sh --strict` exits 0. **Step 1.3 remains blocked:** the WSL2 VM and Docker see **3.71 GiB (3795 MiB)** RAM, below the 4 GiB constrained minimum in ADR-0002. See [Current blocker: Docker-visible RAM](#current-blocker-docker-visible-ram).
+**Status:** Steps 1.1 and 1.2 were re-verified inside WSL2 (Ubuntu 26.04.1 LTS) on 2026-12-19 UTC. `scripts/versions.env` pins the core toolchain and `bash scripts/verify-tools.sh --strict` exits 0. **Memory gate cleared:** after increasing the WSL2 allocation, WSL2 and Docker see **4.80 GiB (4919 MiB)** RAM, above the 4 GiB constrained minimum in ADR-0002 and below the 6 GB working baseline. Step 1.3 is unblocked and should run under the constrained profile. See [Memory gate re-check](#memory-gate-re-check).
 
 **Related decisions:** ADR-0001 (local-first, `kind`-only target), ADR-0002 (6 GB baseline / 4 GB constrained profile), ADR-0014 (exact version pinning, no `latest` tags).
 
@@ -8,13 +8,13 @@
 
 Raw output: [`docs/evidence/phase-1/1.1-host-inventory.txt`](evidence/phase-1/1.1-host-inventory.txt). Toolchain verification: [`docs/evidence/phase-1/1.2-toolchain.txt`](evidence/phase-1/1.2-toolchain.txt). The original blocked prerequisite check from the Windows/Git Bash host is preserved in [`docs/evidence/phase-1/1.2-blocked.txt`](evidence/phase-1/1.2-blocked.txt).
 
-Repository baseline commit for the evidence captures: `0ef4767040b47ea14d63e0aee9d45c110c84e8ec`. The evidence files record the tree as dirty because the Step 1.1/1.2 artifacts were still uncommitted at capture time. Values below are what the supported WSL2 environment actually reported; no cluster was created.
+Repository baseline commit for the initial evidence captures: `0ef4767040b47ea14d63e0aee9d45c110c84e8ec`. The inventory was later re-captured at `15486c5bd4602e2bb14a41b23c760a4dd3a42477` after the WSL2 memory increase; its `Repository state:` line is dirty because the inventory file itself was being rewritten during capture. The toolchain evidence from `0ef4767` records the tree as dirty because the Step 1.1/1.2 artifacts were still uncommitted at capture time. Values below are what the supported WSL2 environment actually reported; no cluster was created.
 
 | Field | Observed | Requirement / interpretation |
 |-------|----------|------------------------------|
 | Execution environment | WSL2 distro `Ubuntu-26.04` — Ubuntu 26.04.1 LTS (`resolute`), kernel `6.18.58.1-microsoft-standard-WSL2`, `x86_64`, bash `5.3.9(1)-release`; systemd is PID 1. WSL package version `3.0.5.0`. Repo working directory is on the Windows drive mounted into WSL (shared with the Git Bash workspace). | Supported bash environment (WSL2). Run all cluster/toolchain steps inside WSL2, never in Git Bash, `cmd.exe`, or PowerShell. |
 | Windows host RAM | 7.76 GiB (8,334,503,936 bytes) physical RAM reported by Windows | Physical RAM meets the 6 GB working baseline, but the WSL2 VM allocation is what matters for containers. |
-| RAM visible to WSL2 / Docker | **3.71 GiB (3795 MiB)** OS-visible; `docker info --format '{{.MemTotal}}'` reports **3,979,104,256 bytes (3.71 GiB / 3795 MiB)** | **Blocker for Step 1.3+:** below the 4 GiB constrained minimum (ADR-0002). `scripts/verify-tools.sh --inventory` reports `Blocker: RAM below the 4 GiB constrained minimum (3795 MiB reported)`. Increase the WSL2 memory allocation from Windows (not done in this pass) or use a native Linux host. |
+| RAM visible to WSL2 / Docker | **4.80 GiB (4919 MiB)** OS-visible; `docker info --format '{{.MemTotal}}'` reports **5,157,699,584 bytes (4.80 GiB / 4919 MiB)**; `free -h` shows `4.8Gi` total / `4.2Gi` available | **Meets the 4 GiB constrained minimum** (ADR-0002) and **is below the 6 GB working baseline**. `scripts/verify-tools.sh --inventory` reports `Blocker: none detected by inventory`. This is the re-check after the WSL2 allocation was increased from the earlier 3.71 GiB (3795 MiB); run Step 1.3 under the constrained profile and add one component at a time. |
 | Disk (repository filesystem) | 464.98 GiB total, 63.84 GiB available on the repository filesystem at capture; WSL2 ext4 root had ~954 GiB available | Sufficient for the toolchain, pinned images, and text evidence. Large binaries and media stay out of Git. Native ext4 avoids `/mnt` I/O overhead; keep repo on its current path unless the project is intentionally moved. |
 | Container runtime | Docker Engine `29.10.2`, build `57d3ebd` (native inside Ubuntu, not Docker Desktop); containerd `v2.4.3`; runc `v1.5.3`; cgroup v2; daemon active and enabled under systemd; `docker info` exits 0 without `sudo` (user is in the `docker` group) | Docker prerequisite for Steps 1.2+ is satisfied. |
 | WSL2 networking | `/etc/wsl.conf` has `[boot] systemd=true` and `[network] generateResolvConf=false`; `/etc/resolv.conf` uses static DNS (`8.8.8.8`, `1.1.1.1`). DNS and HTTPS checks to GitHub, `dl.k8s.io`, `kind.sigs.k8s.io`, `get.helm.sh`, `go.dev`, `proxy.golang.org`, and `registry-1.docker.io` succeeded. | Network path works for downloads; one transient registry timeout was observed and a retry succeeded. Downloads are verified by SHA-256 before installation. |
@@ -27,34 +27,20 @@ The plan's memory budget applies to the memory available to the containers that 
 
 - **Native Linux (Debian/Ubuntu or RHEL family):** run all commands directly in bash on the Linux host. `free -h` or `/proc/meminfo` reports OS-visible RAM; `docker info --format '{{.MemTotal}}'` reports the memory visible to the Docker daemon. Both should meet at least the 4 GB constrained minimum, with 6 GB as the working baseline.
 - **WSL2 on Windows:** run all commands inside the WSL2 distro, not in Git Bash, `cmd.exe`, or PowerShell. `free -h` reports the memory allocated to the WSL2 VM, which can be lower than the Windows host's physical RAM because of `.wslconfig` limits or WSL defaults. Docker may be Docker Engine inside WSL2 or Docker Desktop with WSL2 integration; in either case verify `docker info` from the WSL2 shell and record `docker info --format '{{.MemTotal}}'`.
-- **Current host:** WSL2 uses the default allocation of **3.71 GiB (3795 MiB)** on an 8 GB Windows host; no `.wslconfig` exists. This is below the 4 GB minimum. Do not start Step 1.3 until the WSL2 allocation is increased and re-verified, or a native Linux host with at least 4 GB (6 GB preferred) is used. ADR-0002's resource decision is unchanged; the resource gate blocks cluster creation, not the completed toolchain pin.
+- **Current host:** WSL2 has a **4.80 GiB (4919 MiB)** allocation visible to both the VM and Docker; the earlier default allocation was 3.71 GiB (3795 MiB) and failed the gate. The current allocation meets the 4 GB constrained minimum but is below the 6 GB working baseline, so use the ADR-0002 constrained profile for Phase 1 and add one component at a time. ADR-0002's resource decision is unchanged.
 
-## Current blocker: Docker-visible RAM
+## Memory gate re-check
 
-Step 1.2's toolchain verification passes, but the host fails the Step 1.1 memory gate:
+The earlier host memory blocker was resolved by increasing the WSL2 allocation from Windows. Re-verified inside WSL2 on 2026-12-19 UTC:
 
-- Observed `free -h`: `Mem: 3.7Gi total` (`/proc/meminfo` `MemTotal: 3885844 kB`).
-- Observed `docker info --format '{{.MemTotal}}'`: `3979104256` bytes = 3.71 GiB / 3795 MiB.
-- `scripts/verify-tools.sh --inventory` emits `Blocker: RAM below the 4 GiB constrained minimum (3795 MiB reported)`.
+- Observed `free -h`: `Mem: 4.8Gi total`, `4.2Gi available`, `Swap: 2.0Gi`.
+- Observed `/proc/meminfo`: `MemTotal: 5036816 kB` = **4.80 GiB (4919 MiB)**.
+- Observed `docker info --format '{{.MemTotal}}'`: `5157699584` bytes = **4.80 GiB (4919 MiB)**.
+- `scripts/verify-tools.sh --inventory` emits `RAM: 4.80 GiB (4919 MiB) total (OS-visible)`, `RAM visible to Docker: 4.80 GiB (4919 MiB)`, and `Blocker: none detected by inventory`.
+- `source scripts/versions.env && bash scripts/verify-tools.sh --strict` still prints `verify_tools_strict=passed` and exits 0.
+- Ports 80 and 443 had no listeners inside WSL2 at re-check time (`ss -ltn`).
 
-To unblock Step 1.3 on this machine **from Windows** (not done here; the Windows host was left untouched):
-
-1. Create or update `%UserProfile%\.wslconfig` with a larger WSL2 memory allocation, for example:
-   ```ini
-   [wsl2]
-   memory=6GB
-   ```
-   Use at least 4 GB (the constrained profile); 6 GB is the working baseline. Leave enough memory for Windows.
-2. From Windows, run `wsl --shutdown`, wait 8–10 seconds, then re-enter `Ubuntu-26.04`.
-3. Inside WSL2, re-run the inventory and confirm there is no `Blocker:` line and `docker info --format '{{.MemTotal}}'` is at least ~4 GiB:
-   ```bash
-   cd "$(git rev-parse --show-toplevel)"
-   bash scripts/verify-tools.sh --inventory | tee docs/evidence/phase-1/1.1-host-inventory.txt
-   docker info --format 'MemTotal={{.MemTotal}}'
-   ```
-4. Do not begin Step 1.3 until that re-check passes and `bash scripts/verify-tools.sh --strict` still exits 0.
-
-If you do not want to change the Windows host, use a native Linux host (Debian/Ubuntu or RHEL family) with 4–6 GB RAM and repeat the same checks there.
+The raw re-check output is in [`docs/evidence/phase-1/1.1-host-inventory.txt`](evidence/phase-1/1.1-host-inventory.txt). The initial 3.71 GiB finding remains documented above and in the historical evidence (`docs/evidence/phase-1/1.2-toolchain.txt`). Raise the WSL2 allocation to at least 6 GB before adding platform components beyond the constrained profile; use `%UserProfile%\.wslconfig` (`[wsl2]` / `memory=6GB`) followed by `wsl --shutdown` and re-run the inventory if needed. If memory pressure or OOMKilled events appear under the constrained profile, stop, capture evidence, and reduce scope rather than weakening checks.
 
 ## Verification helper contract
 
@@ -128,9 +114,9 @@ Additional tools added by later phases (`trivy`, `actionlint`, `gh`, `cosign`, `
 1. Confirm you are inside WSL2, not Windows Git Bash: `printf '%s\n' "${WSL_DISTRO_NAME:-}"` should print the distro name (here `Ubuntu-26.04`), `uname -r` contains `microsoft`, and `ps -p 1 -o comm=` prints `systemd`.
 2. Confirm Docker Engine is installed natively in the distro (not required: Docker Desktop), `systemctl is-active docker` prints `active`, and `docker info` succeeds. User membership in the `docker` group was confirmed with `id -nG` / `groups`.
 3. Install/verify the pinned tools with the common steps above. In this environment system packages (`git`, `curl`) and Docker Engine were already installed; the remaining pinned binaries and Go were installed into `$HOME/.local/bin` / `$HOME/.local/go` after SHA-256 verification.
-4. WSL2 memory is governed by `.wslconfig` on the Windows side (see [Current blocker](#current-blocker-docker-visible-ram)); re-run the inventory after any memory configuration change. The setup handoff also notes that `generateResolvConf=false` with static DNS in `/etc/resolv.conf` is the current networking configuration.
+4. WSL2 memory is governed by `.wslconfig` on the Windows side (see [Memory gate re-check](#memory-gate-re-check)); re-run the inventory after any memory configuration change. The setup handoff also notes that `generateResolvConf=false` with static DNS in `/etc/resolv.conf` is the current networking configuration.
 
 ## Step status
 
-- **Step 1.1:** Complete (2026-12-18 UTC; re-verified in WSL2 Ubuntu 26.04 on 2026-12-19 UTC). `bash -n scripts/verify-tools.sh`, the WSL2 inventory capture, the `OS:|RAM:|Disk:` grep, and `git diff --check` passed. The inventory records a memory blocker (`3795 MiB` < 4 GiB); no cluster was created.
-- **Step 1.2:** Complete (2026-12-19 UTC). Toolchain pinned in `scripts/versions.env`; all required tools installed and checksum-verified; `source scripts/versions.env && bash scripts/verify-tools.sh --strict` exits 0 (`verify_tools_strict=passed`); evidence in [`docs/evidence/phase-1/1.2-toolchain.txt`](evidence/phase-1/1.2-toolchain.txt). **Step 1.3 remains blocked** until Docker-visible RAM meets the 4 GiB constrained minimum (6 GB baseline recommended).
+- **Step 1.1:** Complete (2026-12-18 UTC; re-verified in WSL2 Ubuntu 26.04 on 2026-12-19 UTC). `bash -n scripts/verify-tools.sh`, the WSL2 inventory capture, the `OS:|RAM:|Disk:` grep, and `git diff --check` passed. The inventory was re-captured after the WSL2 memory increase and reports `Blocker: none detected by inventory` at **4.80 GiB (4919 MiB)**; no cluster was created.
+- **Step 1.2:** Complete (2026-12-19 UTC). Toolchain pinned in `scripts/versions.env`; all required tools installed and checksum-verified; `source scripts/versions.env && bash scripts/verify-tools.sh --strict` exits 0 (`verify_tools_strict=passed`); evidence in [`docs/evidence/phase-1/1.2-toolchain.txt`](evidence/phase-1/1.2-toolchain.txt). The earlier RAM blocker is cleared; **Step 1.3 is next** and must run under the ADR-0002 constrained profile (4.80 GiB is above the 4 GiB minimum and below the 6 GB working baseline).

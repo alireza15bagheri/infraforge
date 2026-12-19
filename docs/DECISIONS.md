@@ -58,7 +58,7 @@ This file is the ADR index and decision log for InfraForge. Decisions are append
 
 **Consequences:** Some phases may be blocked until the learner frees memory or upgrades. Resource pressure is treated as a finding, not hidden. Tests must not weaken assertions to fit memory; instead reduce optional scope and record the limitation.
 
-**Verification impact:** Before adding a component, capture `free -h` and `kubectl --context kind-infraforge top nodes` (when available). Any OOMKilled event is recorded in evidence. Resource values are reviewed at Phase 7 and Phase 9 gates.
+**Verification impact:** Before adding a component, capture `free -h` and `kubectl --context kind-infraforge top nodes` (when available). Any OOMKilled event is recorded in evidence. Resource values are reviewed at Phase 7 and Phase 9 gates. **Implementation note (2026-12-19):** after increasing the WSL2 allocation, WSL2/Docker report 4.80 GiB (4919 MiB), which clears the 4 GiB constrained minimum but remains below the 6 GB working baseline; execute Phase 1 under the constrained profile and revisit the allocation before adding components beyond it.
 
 ---
 

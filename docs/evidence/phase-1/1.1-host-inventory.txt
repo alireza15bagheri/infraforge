@@ -1,15 +1,15 @@
 # InfraForge host inventory
-Commit: 0ef4767040b47ea14d63e0aee9d45c110c84e8ec
-Date (UTC): 2026-12-19T19:04:28Z
+Commit: 15486c5bd4602e2bb14a41b23c760a4dd3a42477
+Date (UTC): 2026-12-19T19:27:56Z
 Environment: Ubuntu 26.04.1 LTS (WSL2); Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; bash 5.3.9(1)-release
 OS: Ubuntu 26.04.1 LTS (WSL2)
 Kernel: 6.18.58.1-microsoft-standard-WSL2
 Architecture: x86_64
-RAM: 3.71 GiB (3795 MiB) total (OS-visible)
-RAM visible to Docker: 3.71 GiB (3795 MiB)
+RAM: 4.80 GiB (4919 MiB) total (OS-visible)
+RAM visible to Docker: 4.80 GiB (4919 MiB)
 Disk: 464.98 GiB total, 63.84 GiB available (repo filesystem)
 Container runtime: Docker version 29.10.2, build 57d3ebd; daemon: accessible
 Virtualization: WSL2 Linux VM under the Windows hypervisor; RAM visible to Docker depends on WSL/Docker memory settings
-Tools: git=2.53.0 docker=29.10.2 kubectl=missing kind=missing helm=missing jq=missing yq=missing curl=8.18.0 go=missing kubeconform=missing
-Repository state: dirty (5 changed/untracked path(s); capture may include in-progress step artifacts)
-Blocker: RAM below the 4 GiB constrained minimum (3795 MiB reported)
+Tools: git=2.53.0 docker=29.10.2 kubectl=1.37.0 kind=0.33.0 helm=4.3.3 jq=1.8.2 yq=4.55.1 curl=8.18.0 go=1.27.5 kubeconform=0.8.0
+Repository state: dirty (1 changed/untracked path(s); capture may include in-progress step artifacts)
+Blocker: none detected by inventory
