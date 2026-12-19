@@ -1,6 +1,6 @@
 # Execution Plan
 
-**Status:** Planning baseline (2026-12-18). Every step below is unstarted (`[ ]`).
+**Status:** Planning baseline (2026-12-18); implementation in progress. Completed steps carry a **Status:** line; phase gates stay unchecked until exit criteria pass.
 **Purpose:** A dependency-honest checklist that a daily step prompt can execute one step at a time: `Execute step <STEP_ID> from docs/EXECUTION_PLAN.md`.
 
 ## How to execute a step
@@ -63,6 +63,7 @@ kubectl config current-context   # destructive steps: must print kind-infraforge
 
 ### 1.1 Host inventory and repository baseline
 
+- **Status:** Complete (2026-12-18 UTC). `scripts/verify-tools.sh --inventory` captured the host baseline in `docs/evidence/phase-1/1.1-host-inventory.txt`; `bash -n`, the inventory grep, and `git diff --check` passed. **Step 1.2 is blocked on this host:** execution was in Git Bash on Windows without WSL2 or Docker and with virtualization for a Linux guest unconfirmed. Do not create a cluster or start 1.2 here until the blockers in `docs/TOOLS.md` are resolved.
 - **Goal:** Record the host OS, architecture, RAM, disk, and container runtime; create the inventory helper and evidence folder; confirm the repo starts clean.
 - **Prerequisites:** Git clone of this repo; bash; no cluster or extra tools required.
 - **Primary artifacts:** `scripts/verify-tools.sh` (supports `--inventory` and `--strict`), `docs/TOOLS.md` (created with host baseline section), `docs/evidence/phase-1/`.

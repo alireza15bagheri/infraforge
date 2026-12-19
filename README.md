@@ -2,7 +2,7 @@
 
 > A local-first, GitOps-operated Kubernetes platform built to demonstrate the full DevOps lifecycle: **provision → package → deploy → secure → observe → release → recover**.
 
-**Status: Planning baseline (2026-12-18).** No implementation exists yet. This repository currently contains the plan, decisions, guardrails, and operational scaffolding that will drive implementation. The quickstart below is a target flow, not a working procedure until Phase 1 is complete.
+**Status: Phase 1 in progress (Step 1.1 complete, 2026-12-18).** The repository currently contains the plan, decisions, guardrails, host inventory helper, and baseline evidence; no cluster, workload, or platform manifests exist yet. The quickstart below is a target flow, not a working procedure until Phase 1 is complete. Step 1.2 (toolchain install) is blocked on the current Windows/Git Bash host until a native Linux or WSL2 environment with Docker is available; see [`docs/TOOLS.md`](docs/TOOLS.md).
 
 ## Executive overview
 
@@ -135,6 +135,7 @@ Windows users run the same bash flow inside WSL2. No step requires cloud credent
 |----------|---------|
 | [`ROADMAP.md`](ROADMAP.md) | Phase-level scope, dependency order, exit criteria, timeboxes, non-goals, stretch goals. |
 | [`docs/EXECUTION_PLAN.md`](docs/EXECUTION_PLAN.md) | Granular, standalone step checklist with verification and rollback checks. |
+| [`docs/TOOLS.md`](docs/TOOLS.md) | Host baseline, Docker-visible memory checks, tool pinning contract, and current execution blockers. |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers, stateful data boundaries, trust boundaries, resource budget, failure domains. |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | ADR index and provisional/accepted decisions. |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | Health checks, alert response, recovery procedures, incident process. |
@@ -143,7 +144,7 @@ Windows users run the same bash flow inside WSL2. No step requires cloud credent
 | [`AGENTS.md`](AGENTS.md) | Guardrails for AI-assisted implementation. |
 | [`CHANGELOG.md`](CHANGELOG.md) | Keep a Changelog history, starting with the planning baseline. |
 
-Future docs created by the phases include `docs/TOOLS.md`, `docs/IMAGE.md`, `docs/CI.md`, `docs/GITOPS.md`, `docs/IAC.md`, `docs/slo.md`, `docs/RELIABILITY.md`, `docs/DEMO.md`, and `docs/COST.md`.
+Future docs created by later phases include `docs/IMAGE.md`, `docs/CI.md`, `docs/GITOPS.md`, `docs/IAC.md`, `docs/slo.md`, `docs/RELIABILITY.md`, `docs/DEMO.md`, and `docs/COST.md`.
 
 ## Evidence policy
 

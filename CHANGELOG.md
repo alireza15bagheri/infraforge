@@ -10,7 +10,7 @@ once implementation releases begin. Planning milestones use `-planning` suffixes
 
 ### Added
 
-- Nothing yet. Implementation starts with Step 1.1 in `docs/EXECUTION_PLAN.md`.
+- **2026-12-18 — Step 1.1 (host inventory and repository baseline):** added `scripts/verify-tools.sh` (`--inventory` and `--strict`), `docs/TOOLS.md` with the observed host baseline and blockers, and `docs/evidence/phase-1/1.1-host-inventory.txt`. The current host is not execution-ready for Step 1.2: it is Git Bash on Windows with no WSL2 or Docker, and virtualization for a Linux guest is unconfirmed.
 
 ### Changed
 
