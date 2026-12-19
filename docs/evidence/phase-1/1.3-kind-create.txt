@@ -1,0 +1,139 @@
+# Evidence: 1.3 create pinned single-node kind cluster
+Commit: d41d8e6cfdd1071e37c729776f69906437ab2959
+Date (UTC): 2026-12-19T19:41:49Z
+Environment: Ubuntu 26.04.1 LTS (WSL2); Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; Docker 29.10.2; kind v0.33.0; kubectl v1.37.0; node image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+Command(s):
+  cd "$(git rev-parse --show-toplevel)"
+  bash -n scripts/cluster-create.sh scripts/cluster-delete.sh
+  bash scripts/cluster-create.sh
+  bash scripts/cluster-delete.sh --yes
+  bash scripts/cluster-create.sh
+  grep -Eq 'ingress-ready[^[:alnum:]]+true' platform/kind/kind-config.yaml
+  grep -Eq 'hostPort:[[:space:]]*80([[:space:]]|$)' platform/kind/kind-config.yaml
+  grep -Eq 'containerPort:[[:space:]]*80([[:space:]]|$)' platform/kind/kind-config.yaml
+  grep -Eq 'hostPort:[[:space:]]*443([[:space:]]|$)' platform/kind/kind-config.yaml
+  grep -Eq 'containerPort:[[:space:]]*443([[:space:]]|$)' platform/kind/kind-config.yaml
+  kind get clusters
+  kubectl config current-context
+  kubectl --context kind-infraforge get node -l ingress-ready=true -o name
+  kubectl --context kind-infraforge get node -l ingress-ready=true -o jsonpath='{.items[0].metadata.labels.ingress-ready}'
+  kubectl --context kind-infraforge get nodes -o wide
+  kubectl --context kind-infraforge wait --for=condition=Ready node --all --timeout=120s
+  kubectl --context kind-infraforge get --raw='/readyz'
+  kubectl --context kind-infraforge get storageclass standard
+  docker inspect infraforge-control-plane --format '{{.Config.Image}}'
+  docker ps --filter 'name=infraforge-control-plane' --format 'image={{.Image}} status={{.Status}} ports={{.Ports}}'
+  bash scripts/cluster-delete.sh
+  KUBECONFIG=<empty> bash scripts/cluster-delete.sh --yes
+  KUBECONFIG=<context kind-other> bash scripts/cluster-delete.sh --yes
+  bash scripts/cluster-create.sh   # duplicate-cluster guard while cluster exists
+Expected:
+  Syntax and config assertions pass; kind cluster infraforge exists with context
+  kind-infraforge; one Ready control-plane node is labeled ingress-ready=true and
+  uses the digest-pinned node image; /readyz is ok; StorageClass standard exists;
+  host ports 80/443 map to the node on 127.0.0.1; guarded delete requires --yes
+  and refuses any current context other than kind-infraforge; delete and recreate
+  both exit 0.
+Observed:
+$ bash -n scripts/cluster-create.sh scripts/cluster-delete.sh
+exit_code=0 (syntax_ok)
+
+$ grep config assertions
+ingress_label_ok
+host80_ok
+container80_ok
+host443_ok
+container443_ok
+
+# Lifecycle: initial create succeeded, then guarded delete and recreate were exercised.
+$ bash scripts/cluster-delete.sh --yes
+Deleting kind cluster infraforge (context verified: kind-infraforge)
+Deleting cluster "infraforge" ...
+Deleted nodes: ["infraforge-control-plane"]
+Deleted kind cluster infraforge
+exit_code=0
+
+$ kind get clusters
+No kind clusters found.
+$ kubectl config current-context
+exit non-zero; context_removed=ok (no current context after delete)
+
+$ bash scripts/cluster-create.sh
+Creating kind cluster infraforge with image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+Creating cluster "infraforge" ...
+ • Ensuring node image (kindest/node:v1.37.0) 🖼️  ...
+ ✓ Ensuring node image (kindest/node:v1.37.0) 🖼️
+ • Preparing nodes 📦   ...
+ ✓ Preparing nodes 📦
+ • Writing configuration 📜  ...
+ ✓ Writing configuration 📜
+ • Starting control-plane 🕹️  ...
+ ✓ Starting control-plane 🕹️
+ • Installing CNI 🔌  ...
+ ✓ Installing CNI 🔌
+ • Installing StorageClass 💾  ...
+ ✓ Installing StorageClass 💾
+ • Waiting ≤ 4m0s for control-plane = Ready ⏳  ...
+ ✓ Waiting ≤ 4m0s for control-plane = Ready ⏳
+ • Ready after 16s 💚
+Set kubectl context to "kind-infraforge"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-infraforge
+
+Have a question, bug, or feature request? Let us know! https://kind.sigs.k8s.io/#community 🙂
+Created kind cluster infraforge; kubectl context is kind-infraforge
+exit_code=0
+
+# Final verification:
+$ kubectl config current-context
+kind-infraforge
+$ kind get clusters
+infraforge
+$ kubectl --context kind-infraforge get node -l ingress-ready=true -o name
+node/infraforge-control-plane
+$ kubectl --context kind-infraforge get node -l ingress-ready=true -o jsonpath='{.items[0].metadata.labels.ingress-ready}'
+true
+$ kubectl --context kind-infraforge get nodes -o wide
+NAME                       STATUS   ROLES           AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                       KERNEL-VERSION                              CONTAINER-RUNTIME
+infraforge-control-plane   Ready    control-plane   40s   v1.37.0   172.19.0.2    <none>        Debian GNU/Linux 13 (trixie)   6.18.58.1-microsoft-standard-WSL2 (amd64)   containerd://2.3.4
+$ kubectl --context kind-infraforge wait --for=condition=Ready node --all --timeout=120s
+node/infraforge-control-plane condition met
+$ kubectl --context kind-infraforge get --raw='/readyz'
+ok
+$ kubectl --context kind-infraforge get storageclass standard
+NAME       PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
+standard   rancher.io/local-path   Delete          WaitForFirstConsumer   false                  35s
+$ docker inspect infraforge-control-plane --format '{{.Config.Image}}'
+kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+$ docker ps --filter 'name=infraforge-control-plane' --format 'image={{.Image}} status={{.Status}} ports={{.Ports}}'
+image=kindest/node:v1.37.0 status=Up 46 seconds ports=127.0.0.1:80->80/tcp, 127.0.0.1:443->443/tcp, 127.0.0.1:33755->6443/tcp
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:           4.8Gi       1.2Gi       1.0Gi        13Mi       2.7Gi       3.6Gi
+Swap:          2.0Gi          0B       2.0Gi
+MemTotal: 5036808 kB
+
+Delete guard checks (no cluster changes; current context remained kind-infraforge):
+$ bash scripts/cluster-delete.sh
+Usage: scripts/cluster-delete.sh --yes
+exit_code=2
+$ KUBECONFIG=<empty> bash scripts/cluster-delete.sh --yes
+ERROR: refusing to delete: current kubectl context is '<none>', expected 'kind-infraforge'
+exit_code=1
+$ KUBECONFIG=<context kind-other> bash scripts/cluster-delete.sh --yes
+ERROR: refusing to delete: current kubectl context is 'kind-other', expected 'kind-infraforge'
+exit_code=1
+
+Duplicate-cluster guard (no changes; cluster already exists):
+$ bash scripts/cluster-create.sh
+ERROR: kind cluster 'infraforge' already exists; run 'bash scripts/cluster-delete.sh --yes' before recreating
+exit_code=1
+
+Result: PASS. All Step 1.3 verification commands passed; cluster infraforge is Ready for Step 1.4.
+Notes:
+  - Commit SHA is the HEAD before the Step 1.3 artifacts were committed; the tree was dirty while this evidence was generated.
+  - cluster-create.sh verifies the config image matches digest-pinned KIND_NODE_IMAGE in scripts/versions.env before creating; container inspect confirms the node uses that digest.
+  - Host ports 80/443 and the API server are bound to 127.0.0.1 (localhost only).
+  - Under the ADR-0002 constrained profile: WSL2/Docker reported 4.80 GiB (4919 MiB) total; memory pressure/OOM exercises are deferred to later reliability phases.
+  - During later final checks the WSL/Docker service restarted (no OOM: the node container reported OOMKilled=false and RestartCount=0, and dmesg had no OOM entries). While the API server finished starting, kubectl get nodes briefly returned Forbidden; after waiting for retry, the node was Ready, /readyz was ok, StorageClass standard existed, and verify-tools.sh --strict passed again. Operational note added to docs/RUNBOOK.md section 5.7.

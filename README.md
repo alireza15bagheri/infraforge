@@ -2,7 +2,7 @@
 
 > A local-first, GitOps-operated Kubernetes platform built to demonstrate the full DevOps lifecycle: **provision → package → deploy → secure → observe → release → recover**.
 
-**Status: Phase 1 in progress (Steps 1.1–1.2 complete, 2026-12-19).** Steps 1.1 and 1.2 were verified inside WSL2 (Ubuntu 26.04.1 LTS) with native Docker Engine, and `bash scripts/verify-tools.sh --strict` passes against the exact pins in `scripts/versions.env`. The repository currently contains the plan, decisions, guardrails, host inventory helper, pinned toolchain, and Phase 1 evidence; no cluster, workload, or platform manifests exist yet. **Next up is Step 1.3 (create the pinned kind cluster):** the earlier host memory blocker is cleared after increasing the WSL2 allocation — WSL2/Docker now see 4.80 GiB (4919 MiB), meeting the 4 GiB constrained minimum but below the 6 GB working baseline, so run under the ADR-0002 constrained profile; see [`docs/TOOLS.md`](docs/TOOLS.md). The quickstart below is a target flow, not a working procedure until Phase 1 is complete.
+**Status: Phase 1 in progress (Steps 1.1–1.3 complete, 2026-12-19).** Steps 1.1 and 1.2 were verified inside WSL2 (Ubuntu 26.04.1 LTS) with native Docker Engine, and `bash scripts/verify-tools.sh --strict` passes against the exact pins in `scripts/versions.env`. Step 1.3 created and verified the single-node `kind` cluster `infraforge` (context `kind-infraforge`) from the digest-pinned config; the node is Ready, `/readyz` is `ok`, the default `standard` StorageClass exists, and ports 80/443 map to localhost. The cluster runs under the ADR-0002 constrained profile (4.80 GiB Docker-visible RAM, below the 6 GB working baseline). The repository currently contains the plan, decisions, guardrails, host inventory helper, pinned toolchain, kind config and guarded cluster lifecycle scripts, and Phase 1 evidence through Step 1.3; no workload or Kubernetes platform manifests exist yet (only the kind cluster config under `platform/kind/`). **Next up is Step 1.4 (cluster smoke test and `forge-dev` namespace seed):** it first requires pinning `BUSYBOX_IMAGE` by digest in `scripts/versions.env`. The quickstart below is a target flow, not a working procedure until Phase 1 is complete.
 
 ## Executive overview
 
@@ -95,7 +95,7 @@ The 4 GB profile is a real constraint, not a marketing claim: the full lifecycle
 └── Taskfile.yml              # bring-up/verify/teardown entry points (Phase 10)
 ```
 
-Phase 1 artifacts present now: `scripts/verify-tools.sh`, `scripts/versions.env`, `docs/TOOLS.md`, and `docs/evidence/phase-1/`. Directories above are targets for the phases that create them.
+Phase 1 artifacts present now: `scripts/verify-tools.sh`, `scripts/versions.env`, `scripts/cluster-create.sh`, `scripts/cluster-delete.sh`, `platform/kind/kind-config.yaml`, `docs/TOOLS.md`, and `docs/evidence/phase-1/` (inventory, toolchain, and kind cluster evidence). Directories above are targets for the phases that create them.
 
 ## Quickstart (placeholder target flow)
 

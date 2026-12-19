@@ -43,7 +43,7 @@ This file is the ADR index and decision log for InfraForge. Decisions are append
 
 **Consequences:** No cloud cost or account dependency. `kind` shares host memory, so the control plane and add-ons must be resource-capped. Single-node operation is a single failure domain; the project demonstrates recovery, not high availability. A future VPS/k3s target requires a new ADR.
 
-**Verification impact:** Every cluster command targets `kind-infraforge`. Phase 1 verifies `kubectl --context kind-infraforge get nodes`; Phase 6 verifies destroy/recreate from code.
+**Verification impact:** Every cluster command targets `kind-infraforge`. Phase 1 verifies `kubectl --context kind-infraforge get nodes`; Phase 6 verifies destroy/recreate from code. **Implementation note (2026-12-19):** Step 1.3 created the single-node cluster from `platform/kind/kind-config.yaml` using the digest-pinned node image and context `kind-infraforge`; lifecycle scripts are `scripts/cluster-create.sh` and `scripts/cluster-delete.sh`.
 
 ---
 
@@ -58,7 +58,7 @@ This file is the ADR index and decision log for InfraForge. Decisions are append
 
 **Consequences:** Some phases may be blocked until the learner frees memory or upgrades. Resource pressure is treated as a finding, not hidden. Tests must not weaken assertions to fit memory; instead reduce optional scope and record the limitation.
 
-**Verification impact:** Before adding a component, capture `free -h` and `kubectl --context kind-infraforge top nodes` (when available). Any OOMKilled event is recorded in evidence. Resource values are reviewed at Phase 7 and Phase 9 gates. **Implementation note (2026-12-19):** after increasing the WSL2 allocation, WSL2/Docker report 4.80 GiB (4919 MiB), which clears the 4 GiB constrained minimum but remains below the 6 GB working baseline; execute Phase 1 under the constrained profile and revisit the allocation before adding components beyond it.
+**Verification impact:** Before adding a component, capture `free -h` and `kubectl --context kind-infraforge top nodes` (when available). Any OOMKilled event is recorded in evidence. Resource values are reviewed at Phase 7 and Phase 9 gates. **Implementation note (2026-12-19):** after increasing the WSL2 allocation, WSL2/Docker report 4.80 GiB (4919 MiB), which clears the 4 GiB constrained minimum but remains below the 6 GB working baseline; execute Phase 1 under the constrained profile and revisit the allocation before adding components beyond it. Step 1.3 created the single node under this profile and recorded about 3.6 GiB available after startup; the cluster stays single-node with requests/limits added as components arrive.
 
 ---
 

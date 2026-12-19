@@ -1,6 +1,6 @@
 # InfraForge Toolchain and Host Baseline
 
-**Status:** Steps 1.1 and 1.2 were re-verified inside WSL2 (Ubuntu 26.04.1 LTS) on 2026-12-19 UTC. `scripts/versions.env` pins the core toolchain and `bash scripts/verify-tools.sh --strict` exits 0. **Memory gate cleared:** after increasing the WSL2 allocation, WSL2 and Docker see **4.80 GiB (4919 MiB)** RAM, above the 4 GiB constrained minimum in ADR-0002 and below the 6 GB working baseline. Step 1.3 is unblocked and should run under the constrained profile. See [Memory gate re-check](#memory-gate-re-check).
+**Status:** Steps 1.1–1.3 are complete inside WSL2 (Ubuntu 26.04.1 LTS) as of 2026-12-19 UTC. `scripts/versions.env` pins the core toolchain and `bash scripts/verify-tools.sh --strict` exits 0. **Memory gate cleared:** after increasing the WSL2 allocation, WSL2 and Docker see **4.80 GiB (4919 MiB)** RAM, above the 4 GiB constrained minimum in ADR-0002 and below the 6 GB working baseline. Step 1.3 created the single-node `kind` cluster `infraforge` (context `kind-infraforge`); Step 1.4 is next. See [Memory gate re-check](#memory-gate-re-check) and [Cluster baseline](#cluster-baseline-step-13).
 
 **Related decisions:** ADR-0001 (local-first, `kind`-only target), ADR-0002 (6 GB baseline / 4 GB constrained profile), ADR-0014 (exact version pinning, no `latest` tags).
 
@@ -8,7 +8,7 @@
 
 Raw output: [`docs/evidence/phase-1/1.1-host-inventory.txt`](evidence/phase-1/1.1-host-inventory.txt). Toolchain verification: [`docs/evidence/phase-1/1.2-toolchain.txt`](evidence/phase-1/1.2-toolchain.txt). The original blocked prerequisite check from the Windows/Git Bash host is preserved in [`docs/evidence/phase-1/1.2-blocked.txt`](evidence/phase-1/1.2-blocked.txt).
 
-Repository baseline commit for the initial evidence captures: `0ef4767040b47ea14d63e0aee9d45c110c84e8ec`. The inventory was later re-captured at `15486c5bd4602e2bb14a41b23c760a4dd3a42477` after the WSL2 memory increase; its `Repository state:` line is dirty because the inventory file itself was being rewritten during capture. The toolchain evidence from `0ef4767` records the tree as dirty because the Step 1.1/1.2 artifacts were still uncommitted at capture time. Values below are what the supported WSL2 environment actually reported; no cluster was created.
+Repository baseline commit for the initial evidence captures: `0ef4767040b47ea14d63e0aee9d45c110c84e8ec`. The inventory was later re-captured at `15486c5bd4602e2bb14a41b23c760a4dd3a42477` after the WSL2 memory increase; its `Repository state:` line is dirty because the inventory file itself was being rewritten during capture. The toolchain evidence from `0ef4767` records the tree as dirty because the Step 1.1/1.2 artifacts were still uncommitted at capture time. Values below are what the supported WSL2 environment actually reported during Step 1.1; cluster creation is recorded under [Cluster baseline](#cluster-baseline-step-13).
 
 | Field | Observed | Requirement / interpretation |
 |-------|----------|------------------------------|
@@ -41,6 +41,18 @@ The earlier host memory blocker was resolved by increasing the WSL2 allocation f
 - Ports 80 and 443 had no listeners inside WSL2 at re-check time (`ss -ltn`).
 
 The raw re-check output is in [`docs/evidence/phase-1/1.1-host-inventory.txt`](evidence/phase-1/1.1-host-inventory.txt). The initial 3.71 GiB finding remains documented above and in the historical evidence (`docs/evidence/phase-1/1.2-toolchain.txt`). Raise the WSL2 allocation to at least 6 GB before adding platform components beyond the constrained profile; use `%UserProfile%\.wslconfig` (`[wsl2]` / `memory=6GB`) followed by `wsl --shutdown` and re-run the inventory if needed. If memory pressure or OOMKilled events appear under the constrained profile, stop, capture evidence, and reduce scope rather than weakening checks.
+
+## Cluster baseline (Step 1.3)
+
+Created on 2026-12-19 UTC from `platform/kind/kind-config.yaml` with `scripts/cluster-create.sh`; raw verification output is in [`docs/evidence/phase-1/1.3-kind-create.txt`](evidence/phase-1/1.3-kind-create.txt). The cluster was left running for Step 1.4.
+
+- Cluster/context: `infraforge` / `kind-infraforge`.
+- Node: one `control-plane` node `infraforge-control-plane`, Kubernetes `v1.37.0`, label `ingress-ready=true`, Ready.
+- Node image: `KIND_NODE_IMAGE` from `scripts/versions.env` (`kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5`); `scripts/cluster-create.sh` fails if the image in the kind config differs from that pin.
+- Port mappings: host `127.0.0.1:80` → node `80/tcp`, host `127.0.0.1:443` → node `443/tcp`; API server bound to `127.0.0.1` on a kind-chosen port. Localhost only.
+- StorageClass: `standard` (`rancher.io/local-path`, default) is present.
+- Memory observed after creation (constrained profile): 4.80 GiB (4919 MiB) total; `free -h` showed about 3.6 GiB available.
+- Lifecycle: create, guarded delete, and recreate were exercised. `scripts/cluster-delete.sh --yes` requires `--yes`, refuses unless `kubectl config current-context` is exactly `kind-infraforge`, and was tested to refuse missing and wrong contexts. `scripts/cluster-create.sh` refuses duplicate clusters, port conflicts, a config/pin image mismatch, or an unreachable Docker daemon.
 
 ## Verification helper contract
 
@@ -118,5 +130,6 @@ Additional tools added by later phases (`trivy`, `actionlint`, `gh`, `cosign`, `
 
 ## Step status
 
-- **Step 1.1:** Complete (2026-12-18 UTC; re-verified in WSL2 Ubuntu 26.04 on 2026-12-19 UTC). `bash -n scripts/verify-tools.sh`, the WSL2 inventory capture, the `OS:|RAM:|Disk:` grep, and `git diff --check` passed. The inventory was re-captured after the WSL2 memory increase and reports `Blocker: none detected by inventory` at **4.80 GiB (4919 MiB)**; no cluster was created.
-- **Step 1.2:** Complete (2026-12-19 UTC). Toolchain pinned in `scripts/versions.env`; all required tools installed and checksum-verified; `source scripts/versions.env && bash scripts/verify-tools.sh --strict` exits 0 (`verify_tools_strict=passed`); evidence in [`docs/evidence/phase-1/1.2-toolchain.txt`](evidence/phase-1/1.2-toolchain.txt). The earlier RAM blocker is cleared; **Step 1.3 is next** and must run under the ADR-0002 constrained profile (4.80 GiB is above the 4 GiB minimum and below the 6 GB working baseline).
+- **Step 1.1:** Complete (2026-12-18 UTC; re-verified in WSL2 Ubuntu 26.04 on 2026-12-19 UTC). `bash -n scripts/verify-tools.sh`, the WSL2 inventory capture, the `OS:|RAM:|Disk:` grep, and `git diff --check` passed. The inventory was re-captured after the WSL2 memory increase and reports `Blocker: none detected by inventory` at **4.80 GiB (4919 MiB)**; no cluster existed at that baseline capture.
+- **Step 1.2:** Complete (2026-12-19 UTC). Toolchain pinned in `scripts/versions.env`; all required tools installed and checksum-verified; `source scripts/versions.env && bash scripts/verify-tools.sh --strict` exits 0 (`verify_tools_strict=passed`); evidence in [`docs/evidence/phase-1/1.2-toolchain.txt`](evidence/phase-1/1.2-toolchain.txt). The earlier RAM blocker is cleared and Step 1.3 passed under the ADR-0002 constrained profile (4.80 GiB is above the 4 GiB minimum and below the 6 GB working baseline).
+- **Step 1.3:** Complete (2026-12-19 UTC). Added the digest-pinned single-node kind config and guarded create/delete scripts; created cluster `infraforge` with context `kind-infraforge`, node `infraforge-control-plane` Ready at Kubernetes `v1.37.0`, `/readyz` `ok`, and default `standard` StorageClass. Delete/recreate lifecycle and context guards passed; evidence in [`docs/evidence/phase-1/1.3-kind-create.txt`](evidence/phase-1/1.3-kind-create.txt). **Next step is 1.4**, which requires pinning `BUSYBOX_IMAGE` by digest in `scripts/versions.env` before its smoke test.

@@ -183,22 +183,30 @@ bash scripts/restore-data-demo.sh --yes --archive "$HOME/infraforge-backups/data
 ### 5.7 Cluster recreation (last resort)
 
 ```bash
-kubectl config current-context   # must be kind-infraforge
-# 1. Capture evidence and back up offline state first:
+# 1. Verify the current context (scripts/cluster-delete.sh also enforces this):
+kubectl config current-context   # must print kind-infraforge
+# 2. Capture evidence and back up offline state first (Phase 4+):
 #    - Sealed Secrets sealing key (encrypted, outside Git)
 #    - OpenTofu state: bash scripts/backup-iac-state.sh
 #    - Phase 9 PVC demo backup: bash scripts/backup-data-demo.sh
-# 2. Destroy cluster (guarded script; requires confirmation):
-bash scripts/destroy.sh --yes        # pre-Phase 6: bash scripts/cluster-delete.sh --yes
-# 3. Recreate from code/bootstrap (Phase 6/10 targets):
-tofu -chdir=infra/envs/local apply -input=false -auto-approve
-bash scripts/bootstrap.sh
-# 4. Verify GitOps reconciliation and workload (Phase 8+ Rollout):
+# 3. Destroy cluster (requires --yes; refuses any context except kind-infraforge):
+bash scripts/cluster-delete.sh --yes        # Phase 6+: bash scripts/destroy.sh --yes
+# 4. Recreate:
+bash scripts/cluster-create.sh              # current pre-Phase 6 path (pinned kind config)
+#    Phase 6/10 target:
+#    tofu -chdir=infra/envs/local apply -input=false -auto-approve
+#    bash scripts/bootstrap.sh
+# 5. Verify cluster, then GitOps reconciliation and workload (Phase 8+ Rollout):
+kubectl --context kind-infraforge get nodes -o wide
+kubectl --context kind-infraforge get --raw='/readyz'
 kubectl --context kind-infraforge -n argocd get applications
 kubectl argo rollouts --context kind-infraforge -n forge-dev status forge-api --timeout 180s
 curl -fsS -H 'Host: forge.local' http://localhost/readyz
 ```
 
+- `scripts/cluster-create.sh` uses `platform/kind/kind-config.yaml` and refuses to run if `infraforge` already exists, the config node image differs from `KIND_NODE_IMAGE` in `scripts/versions.env`, Docker is unreachable, or ports 80/443 are busy. It binds ingress ports and the API server to `127.0.0.1` only.
+- `scripts/cluster-delete.sh` deletes only the `infraforge` cluster and requires both `--yes` and current context `kind-infraforge`.
+- After a WSL/Docker restart, the kind node container may need a short startup window before the API server authorizes requests (for example, `kubectl get nodes` can briefly return `Forbidden`). Wait and retry `kubectl --context kind-infraforge get nodes` before treating it as a cluster failure.
 - On 4 GB, wait for each stack component to be Ready before syncing the next.
 - Restore the sealed-secrets key before syncing apps that need sealed secrets.
 - Record total time from destroy start to verified workload as the recovery time (RTO evidence).
