@@ -126,7 +126,7 @@ Stateless by default. Go is chosen provisionally for a small static binary and l
 
 **Consequences:** No multi-cluster complexity; resource use is bounded by keeping replicas small. On 4 GB, only one environment may be synced at a time while others are validated with `helm template`.
 
-**Verification impact:** Argo CD Applications per environment; PSS/quota labels per namespace; `/chaos` disabled in `prod` values.
+**Verification impact:** Argo CD Applications per environment; PSS/quota labels per namespace; `/chaos` disabled in `prod` values. **Implementation note (2026-12-20):** Step 1.4 seeded `forge-dev` as the first environment namespace with `pod-security.kubernetes.io/{enforce,audit,warn}=restricted` via `platform/namespaces/forge-dev.yaml`; the initial DNS smoke pod ran in `default` to verify service networking without a PSS-compliant workload fixture. ResourceQuota/LimitRange and `forge-staging`/`forge-prod` remain Step 3.1.
 
 ---
 

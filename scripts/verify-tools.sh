@@ -7,7 +7,7 @@
 #
 # --inventory always reports the observed host baseline and never creates
 # cluster resources. --strict sources scripts/versions.env and exits non-zero
-# on any missing or mismatched pinned toolchain component.
+# on any missing/mismatched pinned toolchain component or unpinned image.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,6 +27,9 @@ Usage: scripts/verify-tools.sh --inventory | --strict
 Pinned variables read by --strict (exact versions, optional leading "v"):
   GIT_VERSION DOCKER_VERSION KUBECTL_VERSION KIND_VERSION KIND_NODE_IMAGE
   HELM_VERSION JQ_VERSION YQ_VERSION CURL_VERSION GO_VERSION KUBECONFORM_VERSION
+  BUSYBOX_IMAGE
+
+  KIND_NODE_IMAGE and BUSYBOX_IMAGE must both be pinned by digest.
 EOF
 }
 
@@ -329,6 +332,31 @@ run_strict() {
     printf 'OK: %s %s\n' "$label" "$actual"
   }
 
+  check_image_pin() {
+    local var="$1"
+    local image="${!var:-}"
+    local digest
+    case "$image" in
+      '')
+        check_fail "$var is not set in scripts/versions.env"
+        ;;
+      *:latest|*:latest@*)
+        check_fail "$var must not use the latest tag"
+        ;;
+      *@sha256:*)
+        digest="${image##*@sha256:}"
+        if printf '%s' "$digest" | grep -Eq '^[0-9a-f]{64}$'; then
+          printf 'OK: %s digest-pinned\n' "$var"
+        else
+          check_fail "$var must end with @sha256:<64 lowercase hex characters>"
+        fi
+        ;;
+      *)
+        check_fail "$var must be pinned by digest (@sha256:<64 hex characters>)"
+        ;;
+    esac
+  }
+
   check_tool "git" git GIT_VERSION
   check_tool "Docker Engine" docker DOCKER_VERSION
   check_tool "kubectl" kubectl KUBECTL_VERSION
@@ -340,26 +368,8 @@ run_strict() {
   check_tool "Go" go GO_VERSION
   check_tool "kubeconform" kubeconform KUBECONFORM_VERSION
 
-  local node_image="${KIND_NODE_IMAGE:-}"
-  case "$node_image" in
-    '')
-      check_fail "KIND_NODE_IMAGE is not set in scripts/versions.env"
-      ;;
-    *:latest|*:latest@*)
-      check_fail "KIND_NODE_IMAGE must not use the latest tag"
-      ;;
-    *@sha256:*)
-      local digest="${node_image##*@sha256:}"
-      if printf '%s' "$digest" | grep -Eq '^[0-9a-f]{64}$'; then
-        printf 'OK: KIND_NODE_IMAGE digest-pinned\n'
-      else
-        check_fail "KIND_NODE_IMAGE must end with @sha256:<64 lowercase hex characters>"
-      fi
-      ;;
-    *)
-      check_fail "KIND_NODE_IMAGE must be pinned by digest (@sha256:<64 hex characters>)"
-      ;;
-  esac
+  check_image_pin KIND_NODE_IMAGE
+  check_image_pin BUSYBOX_IMAGE
 
   if command -v docker >/dev/null 2>&1; then
     if docker info >/dev/null 2>&1; then

@@ -31,11 +31,15 @@ Run these first for any alert:
 
 ```bash
 kubectl --context kind-infraforge get nodes -o wide
+kubectl --context kind-infraforge -n kube-system get pods -l k8s-app=kube-dns
+kubectl --context kind-infraforge get namespace forge-dev --show-labels
 kubectl --context kind-infraforge get pods -A
 kubectl --context kind-infraforge -n forge-dev get pods -l app.kubernetes.io/name=forge-api
 kubectl --context kind-infraforge -n argocd get applications
 kubectl --context kind-infraforge -n observability get pods
 ```
+
+After a WSL/Docker restart, wait for `kubectl --context kind-infraforge get --raw='/readyz'` to return `ok` and both CoreDNS pods in `kube-system` to be Ready before running DNS smoke tests; CoreDNS can briefly fail while syncing with the API server.
 
 Workload readiness: before Phase 8 use `kubectl --context kind-infraforge -n forge-dev rollout status deploy/forge-api --timeout=60s`; from Phase 8 onward use `kubectl argo rollouts --context kind-infraforge -n forge-dev status forge-api --timeout 60s`.
 
@@ -62,7 +66,7 @@ curl -fsS -H 'Host: forge.local' http://localhost/healthz
 curl -fsS -H 'Host: forge.local' http://localhost/readyz
 ```
 
-Expected: node `Ready`; all core pods `Running`/`Completed`; rollout successful; Argo CD apps `Synced`/`Healthy`; `/healthz` and `/readyz` return 2xx; `/metrics` includes `forge_api_http_requests_total`.
+Expected: node `Ready`; CoreDNS pods `Running` and Ready; `forge-dev` exists with `pod-security.kubernetes.io/enforce=restricted` (and `audit`/`warn` restricted); all core pods `Running`/`Completed`; rollout successful; Argo CD apps `Synced`/`Healthy`; `/healthz` and `/readyz` return 2xx; `/metrics` includes `forge_api_http_requests_total`.
 
 ## 3. Access quick reference (planned ports)
 
