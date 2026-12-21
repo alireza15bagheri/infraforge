@@ -147,6 +147,7 @@ kubectl config current-context   # destructive steps: must print kind-infraforge
 
 ### 1.5 Minimal `forge-api` walking skeleton
 
+- **Status:** Complete (2026-12-21; verified in WSL2 Ubuntu 26.04). Added `workloads/forge-api` (Go 1.27.5, standard-library HTTP, `github.com/prometheus/client_golang` v1.25.0), unit tests, a basic PSS-compatible multi-stage Dockerfile, `.dockerignore`, raw `forge-dev` Deployment/Service manifests, and `scripts/smoke-workload.sh`. Ran `gofmt -l .`, `go test ./...`, `go vet ./...`, `go mod verify`, `docker build -t forge-api:0.1.0 .`, the Docker endpoint and `/chaos` checks, `scripts/smoke-workload.sh`, `kubeconform -strict`, and manifest PSS assertions; all passed. The default `POST /chaos` returns 404, and the enabled-mode check confirms error injection affects only `GET /`. Evidence: `docs/evidence/phase-1/1.5-forge-api.txt`. **Next step is 1.6.**
 - **Goal:** Build the minimal Go reference service with `/` status page, `/version`, `/healthz`, `/readyz`, `/metrics`, and disabled-by-default `POST /chaos`; add tests, a basic PSS-compatible Dockerfile, and raw manifests.
 - **Prerequisites:** Step 1.2 (Go, Docker) verified; `forge-dev` namespace exists from 1.4.
 - **Primary artifacts:** `workloads/forge-api/go.mod`, `go.sum`, `cmd/server/main.go`, `internal/` handlers/metrics, `web/index.html`, `workloads/forge-api/Dockerfile` (basic), `.dockerignore`, `workloads/forge-api/deploy/raw/{deployment,service}.yaml`, `scripts/smoke-workload.sh`.

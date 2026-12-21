@@ -1,0 +1,8 @@
+.git
+.gitignore
+.dockerignore
+Dockerfile
+deploy/
+dist/
+coverage.out
+*.test

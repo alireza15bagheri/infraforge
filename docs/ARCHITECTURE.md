@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** Planning baseline (2026-12-18).
+**Status:** Planning baseline (2026-12-18); Phase 1 implementation in progress (the Step 1.5 workload skeleton is documented below).
 **Scope:** Target architecture for the local-first `kind` platform. Implementation arrives phase by phase per [`ROADMAP.md`](../ROADMAP.md) and [`EXECUTION_PLAN.md`](EXECUTION_PLAN.md).
 
 ## 1. Design principles
@@ -69,6 +69,21 @@
 | Reliability | k6 | Host-side load generator | Core | Phase 7/9 |
 | Reliability | HPA | Scale `forge-api` on CPU | Core | Phase 9 |
 | Stretch | Loki, Tempo/OTel, Velero, Chaos Mesh, mesh, Vault, multi-cluster | Advanced capabilities | Stretch | Post-core |
+
+### Workload contract (`forge-api`, Step 1.5)
+
+`forge-api` is a stateless Go 1.27.5 HTTP service and the only application workload in the core platform.
+
+| Endpoint | Purpose | Fault behavior |
+|----------|---------|----------------|
+| `GET /` | Static status page with version/commit and endpoint links | `POST /chaos` can inject 500s or latency; health and readiness are unaffected |
+| `GET /version` | Version, commit, build date, and Go version JSON | Never faulted |
+| `GET /healthz` | Liveness; no external dependencies | Never faulted |
+| `GET /readyz` | Readiness; 503 while shutting down | Never faulted |
+| `GET /metrics` | Prometheus exposition (`forge_api_http_requests_total`, `forge_api_http_request_duration_seconds`, `forge_api_build_info`) | Never faulted |
+| `POST /chaos` | Test-only fault injection (`mode=error`, `mode=latency`, `mode=off`) | Registered only when `CHAOS_ENABLED=true`; otherwise 404 |
+
+The status page is embedded in the binary, so the runtime image needs no writable filesystem or external assets. The workload is stateless; persistent storage is introduced only for the Phase 9 reliability exercise, isolated from `forge-api`. The raw manifests in `workloads/forge-api/deploy/raw/` target `forge-dev` and set PSS `restricted`-compatible security contexts. Step 1.6 deploys them; Step 2.1 replaces the basic image build with a digest-pinned distroless build.
 
 ## 3. Runtime and delivery flow
 

@@ -17,7 +17,7 @@ This file is the ADR index and decision log for InfraForge. Decisions are append
 | [0002](#adr-0002-resource-budget--6-gb-baseline-4-gb-constrained-profile) | Resource budget: 6 GB baseline, 4 GB constrained profile | Accepted | 2026-12-18 |
 | [0003](#adr-0003-zero-cloud-budget-and-no-external-dependencies) | Zero cloud budget and no external dependencies | Accepted | 2026-12-18 |
 | [0004](#adr-0004-monorepo-with-a-minimal-status-page) | Monorepo with a minimal status page | Accepted | 2026-12-18 |
-| [0005](#adr-0005-reference-workload-forge-api) | Reference workload `forge-api` | Provisional | 2026-12-18 |
+| [0005](#adr-0005-reference-workload-forge-api) | Reference workload `forge-api` | Accepted | 2026-12-18 |
 | [0006](#adr-0006-single-cluster-with-namespace-based-environments) | Single cluster with namespace-based environments | Accepted | 2026-12-18 |
 | [0007](#adr-0007-argo-cd-app-of-apps-with-helm-value-overlays) | Argo CD app-of-apps with Helm value overlays | Accepted | 2026-12-18 |
 | [0008](#adr-0008-ghcr-digest-promotion-and-keyless-cosign) | GHCR digest promotion and keyless Cosign | Provisional | 2026-12-18 |
@@ -94,7 +94,7 @@ This file is the ADR index and decision log for InfraForge. Decisions are append
 
 ## ADR-0005: Reference workload `forge-api`
 
-**Status:** Provisional (confirm language/toolchain at Step 1.5)
+**Status:** Accepted (Go 1.27.5 confirmed at Step 1.5)
 **Date:** 2026-12-18
 
 **Context:** A minimal, replaceable HTTP service is needed to exercise the platform. It must expose health, readiness, metrics, and a smoke target without becoming a product.
@@ -107,11 +107,11 @@ This file is the ADR index and decision log for InfraForge. Decisions are append
 - `GET /metrics` — Prometheus metrics
 - `POST /chaos` — test-only fault injection for error/latency, enabled only when `CHAOS_ENABLED=true`; disabled in `prod` values.
 
-Stateless by default. Go is chosen provisionally for a small static binary and low memory footprint; the exact Go patch version is pinned in `scripts/versions.env` during Phase 1.
+Stateless by default. Go was chosen provisionally for a small static binary and low memory footprint; Step 1.5 confirmed Go 1.27.5 (pinned in `scripts/versions.env`).
 
 **Consequences:** The workload doubles as a deterministic test fixture for SLO and canary steps. The `/chaos` endpoint is a security-sensitive test hook; it must be disabled outside dev/staging and documented. No business features are added.
 
-**Verification impact:** Phase 1 unit tests and endpoint smoke checks; Phase 2 image runtime checks; Phase 7/8 failure injection uses `/chaos` with explicit enable/disable checks.
+**Verification impact:** Phase 1 unit tests and endpoint smoke checks; Phase 2 image runtime checks; Phase 7/8 failure injection uses `/chaos` with explicit enable/disable checks. **Implementation note (2026-12-21):** Step 1.5 implemented `forge-api` in Go 1.27.5 with the standard-library HTTP server and `github.com/prometheus/client_golang` v1.25.0. The status page is embedded in the binary. `/chaos` is registered only when `CHAOS_ENABLED=true`; when disabled, every method on `/chaos` returns 404. Fault modes (`error`, `latency`, `off`) affect only `GET /`, so `/healthz`, `/readyz`, `/version`, and `/metrics` remain available. No persistent storage or separate frontend was added.
 
 ---
 

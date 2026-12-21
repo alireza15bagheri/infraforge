@@ -2,7 +2,7 @@
 
 > A local-first, GitOps-operated Kubernetes platform built to demonstrate the full DevOps lifecycle: **provision → package → deploy → secure → observe → release → recover**.
 
-**Status: Phase 1 in progress (Steps 1.1–1.4 complete, 2026-12-20).** Steps 1.1 and 1.2 were verified inside WSL2 (Ubuntu 26.04.1 LTS) with native Docker Engine, and `bash scripts/verify-tools.sh --strict` passes against the exact pins in `scripts/versions.env`, including digest-pinned `KIND_NODE_IMAGE` and `BUSYBOX_IMAGE`. Step 1.3 created and verified the single-node `kind` cluster `infraforge` (context `kind-infraforge`) from the digest-pinned config; the node is Ready, `/readyz` is `ok`, the default `standard` StorageClass exists, and ports 80/443 map to localhost. Step 1.4 seeded `forge-dev` with restricted Pod Security labels and passed a digest-pinned DNS smoke test. The cluster runs under the ADR-0002 constrained profile (4.80 GiB Docker-visible RAM, below the 6 GB working baseline). The repository currently contains the plan, decisions, guardrails, host inventory helper, pinned toolchain, kind config and guarded cluster lifecycle scripts, the `forge-dev` namespace manifest, and Phase 1 evidence through Step 1.4; no workload manifests exist yet. **Next up is Step 1.5 (minimal `forge-api` walking skeleton):** build the Go reference service, tests, Dockerfile, and raw manifests. The quickstart below is a target flow, not a working procedure until Phase 1 is complete.
+**Status: Phase 1 in progress (Steps 1.1–1.5 complete, 2026-12-21).** Steps 1.1 and 1.2 were verified inside WSL2 (Ubuntu 26.04.1 LTS) with native Docker Engine, and `bash scripts/verify-tools.sh --strict` passes against the exact pins in `scripts/versions.env`, including digest-pinned `KIND_NODE_IMAGE` and `BUSYBOX_IMAGE`. Step 1.3 created and verified the single-node `kind` cluster `infraforge` (context `kind-infraforge`) from the digest-pinned config; the node is Ready, `/readyz` is `ok`, the default `standard` StorageClass exists, and ports 80/443 map to localhost. Step 1.4 seeded `forge-dev` with restricted Pod Security labels and passed a digest-pinned DNS smoke test. Step 1.5 added the minimal `forge-api` Go 1.27.5 service, unit tests, a basic PSS-compatible Dockerfile, raw Deployment/Service manifests, and `scripts/smoke-workload.sh`; the workload is not deployed to the cluster yet. The cluster runs under the ADR-0002 constrained profile (4.80 GiB Docker-visible RAM, below the 6 GB working baseline). Phase 1 evidence is recorded through Step 1.5. **Next up is Step 1.6 (deploy raw manifests and verify through port-forward).** The quickstart below is a target flow, not a working procedure until Phase 1 is complete.
 
 ## Executive overview
 
@@ -41,6 +41,21 @@ kind cluster: forge-dev / forge-staging / forge-prod  Prometheus + Grafana + Ale
 ```
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for layers, state boundaries, trust boundaries, and failure domains.
+
+## Workload contract
+
+`forge-api` is a stateless Go reference service. Its behavior is intentionally small and stable:
+
+| Endpoint | Method | Behavior |
+|----------|--------|----------|
+| `/` | GET | Static HTML status page with version/commit and links to health, readiness, version, and metrics |
+| `/version` | GET | JSON version, commit, build date, and Go version |
+| `/healthz` | GET | Fast liveness check; no external dependencies |
+| `/readyz` | GET | Readiness check; reflects whether the process is ready to serve |
+| `/metrics` | GET | Prometheus metrics, including `forge_api_http_requests_total`, `forge_api_http_request_duration_seconds`, and `forge_api_build_info` |
+| `/chaos` | POST | Test-only fault injection (`error`, `latency`, `off`); returns 404 unless `CHAOS_ENABLED=true` |
+
+No business features, user accounts, billing, or separate frontend. The service is stateless and stores no data. The status page is embedded in the binary and uses no external assets. The raw manifests in `workloads/forge-api/deploy/raw/` target `forge-dev` with PSS `restricted`-compatible security settings.
 
 ## Constraints and locked defaults
 
@@ -95,7 +110,7 @@ The 4 GB profile is a real constraint, not a marketing claim: the full lifecycle
 └── Taskfile.yml              # bring-up/verify/teardown entry points (Phase 10)
 ```
 
-Phase 1 artifacts present now: `scripts/verify-tools.sh`, `scripts/versions.env`, `scripts/cluster-create.sh`, `scripts/cluster-delete.sh`, `platform/kind/kind-config.yaml`, `platform/namespaces/forge-dev.yaml`, `docs/TOOLS.md`, and `docs/evidence/phase-1/` (inventory, toolchain, kind cluster, and cluster smoke evidence). Directories above are targets for the phases that create them.
+Phase 1 artifacts present now: `scripts/verify-tools.sh`, `scripts/versions.env`, `scripts/cluster-create.sh`, `scripts/cluster-delete.sh`, `scripts/smoke-workload.sh`, `platform/kind/kind-config.yaml`, `platform/namespaces/forge-dev.yaml`, `workloads/forge-api/` (Go service, tests, Dockerfile, and raw manifests), `docs/TOOLS.md`, and `docs/evidence/phase-1/` (inventory, toolchain, kind cluster, cluster smoke, and workload evidence). Directories above are targets for the phases that create them.
 
 ## Quickstart (placeholder target flow)
 

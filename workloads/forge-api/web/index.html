@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>InfraForge — forge-api</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; line-height: 1.5; }
+    main { max-width: 52rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+    header { border-bottom: 1px solid #8884; margin-bottom: 1.5rem; padding-bottom: 1rem; }
+    h1 { margin: 0 0 .25rem; font-size: 1.75rem; }
+    h2 { margin-top: 2rem; font-size: 1.15rem; }
+    .muted { opacity: .72; }
+    .badge { display: inline-block; border: 1px solid #2e7d32; border-radius: 999px; padding: .1rem .6rem; font-size: .8rem; color: #2e7d32; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { text-align: left; padding: .55rem .4rem; border-bottom: 1px solid #8883; vertical-align: top; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    a { color: #1565c0; }
+    footer { margin-top: 2rem; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>InfraForge <span class="muted">/ forge-api</span></h1>
+      <p class="muted">Minimal reference workload for the local-first Kubernetes platform.</p>
+      <p><span class="badge">serving</span></p>
+    </header>
+
+    <section aria-labelledby="build">
+      <h2 id="build">Build</h2>
+      <table>
+        <tbody>
+          <tr><th scope="row">Version</th><td><code>{{.Version}}</code></td></tr>
+          <tr><th scope="row">Commit</th><td><code>{{.Commit}}</code></td></tr>
+          <tr><th scope="row">Built</th><td><code>{{.BuildDate}}</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section aria-labelledby="endpoints">
+      <h2 id="endpoints">Endpoints</h2>
+      <table>
+        <thead>
+          <tr><th scope="col">Endpoint</th><th scope="col">Purpose</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><a href="/healthz"><code>/healthz</code></a></td><td>Liveness probe</td></tr>
+          <tr><td><a href="/readyz"><code>/readyz</code></a></td><td>Readiness probe</td></tr>
+          <tr><td><a href="/version"><code>/version</code></a></td><td>Version and commit JSON</td></tr>
+          <tr><td><a href="/metrics"><code>/metrics</code></a></td><td>Prometheus metrics</td></tr>
+        </tbody>
+      </table>
+      <p class="muted"><code>POST /chaos</code> is a test-only hook and is disabled unless <code>CHAOS_ENABLED=true</code>.</p>
+    </section>
+
+    <footer class="muted">InfraForge · local-first Kubernetes platform · no external assets</footer>
+  </main>
+</body>
+</html>

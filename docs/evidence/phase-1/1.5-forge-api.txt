@@ -1,0 +1,205 @@
+# Evidence: 1.5 Minimal forge-api walking skeleton
+
+Commit: 11c46f77f1dda0f9cabb8be01746484751fef31a (HEAD before this commit; tree dirty while evidence was captured)
+Date (UTC): 2026-12-20T21:22:03Z (local 2026-12-21 UTC+03:30)
+Environment: Ubuntu 26.04.1 LTS (WSL2); Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; 12 CPUs; Docker-visible RAM 4919 MiB (4.80 GiB, constrained profile); Go 1.27.5 linux/amd64; Docker Engine 29.10.2; kubectl v1.37.0; kind v0.33.0; kubeconform v0.8.0; yq v4.55.1; jq 1.8.2
+Module: `github.com/alireza15bagheri/infraforge/workloads/forge-api` (go 1.27.5)
+Pins: `github.com/prometheus/client_golang v1.25.0` (direct); transitive modules pinned in `go.mod`/`go.sum`; image `forge-api:0.1.0` built from exact base tags `golang:1.27.5` and `alpine:3.23`
+
+Commands:
+  cd "$(git rev-parse --show-toplevel)/workloads/forge-api"
+  gofmt -l .
+  go test ./...
+  go test -count=1 ./...
+  go vet ./...
+  go mod verify
+  docker build -t forge-api:0.1.0 .
+  docker image inspect forge-api:0.1.0 --format 'Id={{.Id}} Size={{.Size}} User={{.Config.User}} Entrypoint={{json .Config.Entrypoint}}'
+  docker run --rm -d --name forge-api-smoke -p 18080:8080 forge-api:0.1.0
+  for i in $(seq 1 20); do curl -fsS http://localhost:18080/healthz >/dev/null 2>&1 && break; sleep 1; done
+  curl -fsS http://localhost:18080/readyz
+  curl -fsS http://localhost:18080/version | jq -e '.version'
+  curl -fsS http://localhost:18080/ | grep -q 'InfraForge'
+  curl -fsS http://localhost:18080/metrics | grep -q 'forge_api_http_requests_total'
+  test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://localhost:18080/chaos)" = "404"
+  bash scripts/smoke-workload.sh --url http://localhost:18080
+  docker rm -f forge-api-smoke
+  cd "$(git rev-parse --show-toplevel)"
+  bash -n scripts/smoke-workload.sh
+  kubeconform -strict -summary workloads/forge-api/deploy/raw/
+  yq -e '...' workloads/forge-api/deploy/raw/deployment.yaml   # 11 exact expressions and exit codes under Observed below
+  yq -e '.kind == "Service" and .metadata.name == "forge-api" and .metadata.namespace == "forge-dev" and .spec.type == "ClusterIP" and .spec.ports[0].port == 80 and .spec.ports[0].targetPort == "http" and .spec.ports[0].protocol == "TCP" and .spec.selector["app.kubernetes.io/name"] == "forge-api"' workloads/forge-api/deploy/raw/service.yaml
+  grep -RInE '(:latest|@latest)' workloads/forge-api scripts/smoke-workload.sh
+  grep -RInE '[[:blank:]]+$' workloads/forge-api scripts/smoke-workload.sh CHANGELOG.md README.md docs/ARCHITECTURE.md docs/DECISIONS.md docs/EXECUTION_PLAN.md docs/TOOLS.md docs/evidence/phase-1/1.5-forge-api.txt
+  git diff --check
+  # Enabled-mode check on a second container (built image, CHAOS_ENABLED=true):
+  docker run --rm -d --name forge-api-chaos -e CHAOS_ENABLED=true -p 18081:8080 forge-api:0.1.0
+  curl -sS -X POST 'http://localhost:18081/chaos?mode=error' -w '\nstatus=%{http_code}\n'
+  curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/           # 500
+  curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/healthz   # 200
+  curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/readyz    # 200
+  curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/version   # 200
+  curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/metrics   # 200
+  curl -sS -X POST 'http://localhost:18081/chaos?mode=off' -w '\nstatus=%{http_code}\n'
+  curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/           # 200
+  docker rm -f forge-api-chaos
+
+Expected:
+  Go formatting, tests, vet, and module verification pass; the Docker image builds
+  and runs as non-root user 65532:65532; `/healthz` and `/readyz` return 200/`ok`;
+  `/version` returns JSON with `.version`; `/` contains InfraForge; `/metrics`
+  includes `forge_api_http_requests_total` with path-only labels; default
+  `POST /chaos` returns 404; `scripts/smoke-workload.sh` passes; manifests
+  validate under kubeconform and carry restricted-PSS security contexts, small
+  requests/limits, probes, and disabled chaos; no `latest` references or trailing
+  whitespace remain. When `CHAOS_ENABLED=true`, error mode makes `GET /` return
+  500 while health, readiness, version, and metrics stay healthy; `mode=off`
+  resets it.
+
+Observed:
+
+# Go checks (workloads/forge-api):
+$ gofmt -l .
+(exit 0; no output)
+$ go test -count=1 ./...
+ok  	github.com/alireza15bagheri/infraforge/workloads/forge-api	0.003s
+?   	github.com/alireza15bagheri/infraforge/workloads/forge-api/cmd/server	[no test files]
+ok  	github.com/alireza15bagheri/infraforge/workloads/forge-api/internal/api	0.056s
+ok  	github.com/alireza15bagheri/infraforge/workloads/forge-api/internal/config	0.003s
+(exit 0; `go test ./...` also passed from cache)
+$ go vet ./...
+(exit 0; no output)
+$ go mod verify
+all modules verified
+(exit 0)
+
+# Docker build and image metadata (cached rebuild; metadata):
+$ docker build -t forge-api:0.1.0 .
+#5 [stage-1 1/2] FROM docker.io/library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+#6 [build 1/6] FROM docker.io/library/golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a
+#11 [build 6/6] RUN CGO_ENABLED=0 GOOS=linux go build     -trimpath     -ldflags "-s -w -X main.version=0.1.0 -X main.commit=unknown -X main.buildDate=unknown"     -o /out/forge-api ./cmd/server
+#14 exporting manifest sha256:aa4976d22b120eeae43774cef45483b6813588f04d3845dbde70739415010914 done
+#14 exporting config sha256:8d2dd6c9ba6e2513fb9410cfe1d59297d1ed11e991b1e2da63109b67c48af22f done
+#14 naming to docker.io/library/forge-api:0.1.0 done
+(exit 0; layer progress and intermediate steps omitted)
+$ docker image inspect forge-api:0.1.0 --format 'Id={{.Id}} Size={{.Size}} User={{.Config.User}} Entrypoint={{json .Config.Entrypoint}}'
+Id=sha256:556e2346b2f5d5448a7eda6a2e98166878b4aed6ebd410e3317a789c2857ba73 Size=29566737 User=65532:65532 Entrypoint=["/usr/local/bin/forge-api"]
+
+# Container endpoint checks (port 18080):
+ready_attempt=1
+$ curl -fsS http://localhost:18080/readyz
+ok
+(exit 0)
+$ curl -fsS http://localhost:18080/version | jq -e '.version'
+"0.1.0"
+(exit 0)
+$ curl -fsS http://localhost:18080/ | grep -q 'InfraForge'
+(exit 0)
+$ curl -fsS http://localhost:18080/metrics | grep -q 'forge_api_http_requests_total'
+(exit 0)
+$ test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://localhost:18080/chaos)" = "404"
+(exit 0)
+$ bash scripts/smoke-workload.sh --url http://localhost:18080
+base_url=http://localhost:18080
+OK: /healthz
+OK: /readyz
+OK: /version version=0.1.0 commit=unknown
+OK: / status page
+OK: /metrics
+OK: POST /chaos disabled (404)
+smoke_workload=passed
+(exit 0)
+$ curl -fsS http://localhost:18080/version | jq .
+{
+  "version": "0.1.0",
+  "commit": "unknown",
+  "buildDate": "unknown",
+  "goVersion": "go1.27.5"
+}
+$ curl -fsS http://localhost:18080/metrics | grep -E '^(forge_api_build_info|forge_api_http_requests_total)'
+forge_api_build_info{commit="unknown",go_version="go1.27.5",version="0.1.0"} 1
+forge_api_http_requests_total{method="GET",path="/",status="200"} 2
+forge_api_http_requests_total{method="GET",path="/healthz",status="200"} 2
+forge_api_http_requests_total{method="GET",path="/readyz",status="200"} 2
+forge_api_http_requests_total{method="GET",path="/version",status="200"} 3
+$ docker inspect forge-api-smoke --format 'image={{.Config.Image}} user={{.Config.User}}'
+image=forge-api:0.1.0 user=65532:65532
+$ docker exec forge-api-smoke id
+uid=65532 gid=65532 groups=65532
+$ docker rm -f forge-api-smoke
+forge-api-smoke
+container_cleanup_empty=yes
+
+# Enabled-mode chaos check (built image with CHAOS_ENABLED=true, port 18081):
+$ curl -sS -X POST 'http://localhost:18081/chaos?mode=error' -w '\nstatus=%{http_code}\n'
+{"mode":"error"}
+
+status=200
+$ curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/
+500
+$ curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/healthz
+200
+$ curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/readyz
+200
+$ curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/version
+200
+$ curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/metrics
+200
+$ curl -sS -X POST 'http://localhost:18081/chaos?mode=off' -w '\nstatus=%{http_code}\n'
+{"mode":"off"}
+
+status=200
+$ curl -sS -o /dev/null -w '%{http_code}' http://localhost:18081/
+200
+$ docker rm -f forge-api-chaos
+forge-api-chaos
+chaos_container_cleanup_empty=yes
+
+# Static validation and manifest assertions:
+$ bash -n scripts/smoke-workload.sh
+(exit 0)
+$ kubeconform -strict -summary workloads/forge-api/deploy/raw/
+Summary: 2 resources found in 2 files - Valid: 2, Invalid: 0, Errors: 0, Skipped: 0
+(exit 0)
+yq_deployment_exit=0 expr=.kind == "Deployment" and .metadata.name == "forge-api" and .metadata.namespace == "forge-dev"
+yq_deployment_exit=0 expr=.spec.replicas == 1
+yq_deployment_exit=0 expr=.spec.template.spec.securityContext.runAsNonRoot == true and .spec.template.spec.securityContext.runAsUser == 65532 and .spec.template.spec.securityContext.runAsGroup == 65532 and .spec.template.spec.securityContext.seccompProfile.type == "RuntimeDefault"
+yq_deployment_exit=0 expr=.spec.template.spec.automountServiceAccountToken == false
+yq_deployment_exit=0 expr=.spec.template.spec.containers[0].image == "forge-api:0.1.0" and .spec.template.spec.containers[0].imagePullPolicy == "IfNotPresent"
+yq_deployment_exit=0 expr=.spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation == false and .spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem == true
+yq_deployment_exit=0 expr=.spec.template.spec.containers[0].securityContext.capabilities.drop | length == 1
+yq_deployment_exit=0 expr=.spec.template.spec.containers[0].securityContext.capabilities.drop | contains(["ALL"])
+yq_deployment_exit=0 expr=.spec.template.spec.containers[0].env[] | select(.name == "CHAOS_ENABLED") | .value == "false"
+yq_deployment_exit=0 expr=.spec.template.spec.containers[0].resources.requests.cpu and .spec.template.spec.containers[0].resources.requests.memory and .spec.template.spec.containers[0].resources.limits.cpu and .spec.template.spec.containers[0].resources.limits.memory
+yq_deployment_exit=0 expr=.spec.template.spec.containers[0].readinessProbe.httpGet.path == "/readyz" and .spec.template.spec.containers[0].livenessProbe.httpGet.path == "/healthz"
+yq_service_exit=0
+$ grep -RInE '(:latest|@latest)' workloads/forge-api scripts/smoke-workload.sh
+(exit 1; no matches — good)
+$ grep -RInE '[[:blank:]]+$' workloads/forge-api scripts/smoke-workload.sh CHANGELOG.md README.md docs/ARCHITECTURE.md docs/DECISIONS.md docs/EXECUTION_PLAN.md docs/TOOLS.md docs/evidence/phase-1/1.5-forge-api.txt
+(exit 1; no matches — good)
+$ git diff --check
+warning: in the working copy of '.gitignore', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'LICENSE', CRLF will be replaced by LF the next time Git touches it
+(exit 0; warnings are pre-existing CRLF advisories on untouched files)
+
+Result: PASS. Step 1.5 verification commands, manifest assertions, and repository checks passed.
+
+Notes:
+  - Initial `go test ./...` caught the metrics `path` label including the HTTP
+    method (`path="GET /healthz"`); `instrument` route labels were corrected to
+    path-only values (`path="/healthz"`, `path="/"`, etc.) and all tests were
+    re-run green.
+  - `go test -race ./...` was attempted but skipped because the pinned WSL2
+    environment has no gcc/cgo (`CGO_ENABLED=0`); it is not part of the Step 1.5
+    verification commands. Required `go test ./...` and `go vet ./...` passed.
+  - The Dockerfile is intentionally the basic Step 1.5 build using exact base
+    tags `golang:1.27.5` and `alpine:3.23`; Step 2.1 replaces them with digest
+    pins and a distroless, shell-free runtime.
+  - `docker image inspect .Id` is the manifest-list digest under the containerd
+    image store and changes across exports; image size, config, user, and
+    entrypoint are stable (`Size=29566737`, `User=65532:65532`).
+  - `forge-api:0.1.0` is a local development tag for Step 1.6's kind image load;
+    Step 2.2 converts the raw Deployment to an immutable digest before GitOps
+    promotion.
+  - No cluster resources were created or changed in Step 1.5; the smoke
+    container and the enabled-mode test container were removed.
