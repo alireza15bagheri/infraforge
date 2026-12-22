@@ -1,6 +1,6 @@
 # Operational Runbook
 
-**Status:** Starter structure (planning baseline, 2026-12-18). Exact commands and alert names are confirmed as the matching phases are implemented.
+**Status:** In progress (2026-12-22): the cluster baseline, `forge-dev` PSS labels, and `forge-api` raw deployment/port-forward checks are verified through Step 1.6. Alert names and later recovery procedures are confirmed as matching phases are implemented.
 **Scope:** Local `kind-infraforge` cluster only. This is a learning/portfolio environment; never reuse these procedures against a real or unknown cluster.
 
 ## 0. Operating rules
@@ -43,21 +43,25 @@ After a WSL/Docker restart, wait for `kubectl --context kind-infraforge get --ra
 
 Workload readiness: before Phase 8 use `kubectl --context kind-infraforge -n forge-dev rollout status deploy/forge-api --timeout=60s`; from Phase 8 onward use `kubectl argo rollouts --context kind-infraforge -n forge-dev status forge-api --timeout 60s`.
 
-Workload endpoint smoke via port-forward:
+Workload endpoint smoke via port-forward (verified in Step 1.6; the raw deployment must be running in `forge-dev`):
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
+kubectl --context kind-infraforge -n forge-dev rollout status deploy/forge-api --timeout=60s
 kubectl --context kind-infraforge -n forge-dev port-forward svc/forge-api 18080:80 >/tmp/infraforge-pf.log 2>&1 &
 PF_PID=$!
 trap 'kill "$PF_PID" 2>/dev/null' EXIT
-sleep 2
-for path in /healthz /readyz /version; do
-  printf '%s -> ' "$path"
-  curl -fsS "http://localhost:18080${path}"
-  printf '\n'
+for i in $(seq 1 20); do
+  curl -fsS http://localhost:18080/healthz >/dev/null 2>&1 && break
+  sleep 1
 done
-curl -fsS http://localhost:18080/metrics | head -n 5
+curl -fsS http://localhost:18080/healthz
+curl -fsS http://localhost:18080/readyz
+curl -fsS http://localhost:18080/version
+bash scripts/smoke-workload.sh --url http://localhost:18080
 ```
+
+Expected: `smoke_workload=passed`, including HTTP 404 for the disabled `POST /chaos`; `/healthz` and `/readyz` return `ok`; `/version` returns JSON; `/` contains `InfraForge`; `/metrics` includes `forge_api_http_requests_total`.
 
 Through ingress (once Phase 3 is implemented):
 

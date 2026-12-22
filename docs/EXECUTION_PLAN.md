@@ -172,6 +172,7 @@ kubectl config current-context   # destructive steps: must print kind-infraforge
 
 ### 1.6 Deploy raw manifests and verify through port-forward
 
+- **Status:** Complete (2026-12-22; verified in WSL2 Ubuntu 26.04). Loaded `forge-api:0.1.0` into kind, applied the raw manifests to `forge-dev`, and confirmed the restricted namespace accepted the pod. `rollout status` reached 1/1 Available; live pod assertions confirmed non-root 65532:65532, `RuntimeDefault` seccomp, no privilege escalation, all capabilities dropped, read-only rootfs, and no service-account token mount. Port-forward checks for `/healthz`, `/readyz`, `/version`, `/`, `/metrics`, and `scripts/smoke-workload.sh` passed; default `POST /chaos` returned 404. Evidence: `docs/evidence/phase-1/1.6-raw-deploy.txt`. The deployment remains running for Step 1.7. **Next step is 1.7.**
 - **Goal:** Load the image into kind, apply the raw Deployment/Service in `forge-dev` (PSS-compliant), wait for readiness, and pass the smoke test.
 - **Prerequisites:** Steps 1.4 and 1.5 verified; raw manifests set `runAsNonRoot`, UID 65532, no privilege escalation, all capabilities dropped, read-only rootfs, `RuntimeDefault` seccomp, probes, and resource requests/limits.
 - **Primary artifacts:** `workloads/forge-api/deploy/raw/deployment.yaml`, `service.yaml`, `scripts/smoke-workload.sh`, evidence `1.6-raw-deploy.txt`.
@@ -189,6 +190,7 @@ kubectl config current-context   # destructive steps: must print kind-infraforge
   curl -fsS http://localhost:18080/readyz
   curl -fsS http://localhost:18080/ | grep -q 'InfraForge'
   curl -fsS http://localhost:18080/version | jq -e '.version'
+  bash scripts/smoke-workload.sh --url http://localhost:18080
   kill "$PF_PID"
   ```
 - **Failure/rollback:** Rollback: `kubectl --context kind-infraforge delete -f workloads/forge-api/deploy/raw/`; inspect `describe pod`, events, and logs. If PSS rejects the pod, fix the manifest security context; do not relax namespace labels. If image load fails, re-check `docker images` and `kind load`.

@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** Planning baseline (2026-12-18); Phase 1 implementation in progress (the Step 1.5 workload skeleton is documented below).
+**Status:** Planning baseline (2026-12-18); Phase 1 implementation in progress (Steps 1.1–1.6 verified; the workload contract is documented below).
 **Scope:** Target architecture for the local-first `kind` platform. Implementation arrives phase by phase per [`ROADMAP.md`](../ROADMAP.md) and [`EXECUTION_PLAN.md`](EXECUTION_PLAN.md).
 
 ## 1. Design principles
@@ -83,7 +83,7 @@
 | `GET /metrics` | Prometheus exposition (`forge_api_http_requests_total`, `forge_api_http_request_duration_seconds`, `forge_api_build_info`) | Never faulted |
 | `POST /chaos` | Test-only fault injection (`mode=error`, `mode=latency`, `mode=off`) | Registered only when `CHAOS_ENABLED=true`; otherwise 404 |
 
-The status page is embedded in the binary, so the runtime image needs no writable filesystem or external assets. The workload is stateless; persistent storage is introduced only for the Phase 9 reliability exercise, isolated from `forge-api`. The raw manifests in `workloads/forge-api/deploy/raw/` target `forge-dev` and set PSS `restricted`-compatible security contexts. Step 1.6 deploys them; Step 2.1 replaces the basic image build with a digest-pinned distroless build.
+The status page is embedded in the binary, so the runtime image needs no writable filesystem or external assets. The workload is stateless; persistent storage is introduced only for the Phase 9 reliability exercise, isolated from `forge-api`. The raw manifests in `workloads/forge-api/deploy/raw/` target `forge-dev` and set PSS `restricted`-compatible security contexts; Step 1.6 deployed and verified them with the local dev tag. Step 2.1 replaces the basic image build with a digest-pinned distroless build, and Step 2.2 converts the raw Deployment to a pinned digest.
 
 ## 3. Runtime and delivery flow
 

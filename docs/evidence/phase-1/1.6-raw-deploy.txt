@@ -1,0 +1,155 @@
+# Evidence: 1.6 Deploy raw manifests and verify through port-forward
+
+Commit: c242846f6c6c17ee735889af192a3a54547c9ef4 (HEAD before this commit; tree dirty while evidence was captured)
+Date (UTC): 2026-12-21T20:38:04Z (local 2026-12-22T00:08:04+0330)
+Environment: Ubuntu 26.04.1 LTS (WSL2); Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; 12 CPUs; Docker-visible RAM 4919 MiB (4.80 GiB, constrained profile); Go 1.27.5 linux/amd64; Docker Engine 29.10.2; kubectl v1.37.0; kind v0.33.0; yq v4.55.1; jq 1.8.2
+Cluster: kind cluster `infraforge` (context `kind-infraforge`), node `infraforge-control-plane` Ready at Kubernetes v1.37.0; namespace `forge-dev` Active with `pod-security.kubernetes.io/{enforce,audit,warn}=restricted`
+Image: local dev image `forge-api:0.1.0` (`Id=sha256:556e2346b2f5d5448a7eda6a2e98166878b4aed6ebd410e3317a789c2857ba73`, Size 29566737, User 65532:65532)
+
+Commands:
+  cd "$(git rev-parse --show-toplevel)"
+  kubectl config current-context
+  kubectl --context kind-infraforge get nodes
+  kubectl --context kind-infraforge get ns forge-dev --show-labels
+  docker image inspect forge-api:0.1.0 --format 'Id={{.Id}} Size={{.Size}} User={{.Config.User}}'
+  kind load docker-image forge-api:0.1.0 --name infraforge
+  docker exec infraforge-control-plane crictl images | grep -E 'forge-api|IMAGE'
+  kubectl --context kind-infraforge apply -f workloads/forge-api/deploy/raw/
+  kubectl --context kind-infraforge -n forge-dev rollout status deploy/forge-api --timeout=120s
+  kubectl --context kind-infraforge -n forge-dev get deploy,svc,pods -o wide
+  kubectl --context kind-infraforge -n forge-dev get endpoints forge-api
+  kubectl --context kind-infraforge -n forge-dev get pod -l app.kubernetes.io/name=forge-api -o json | jq -e '
+    (.items | length == 1) and
+    (.items[0].status.phase == "Running") and
+    (.items[0].spec.automountServiceAccountToken == false) and
+    (.items[0].spec.securityContext.runAsNonRoot == true) and
+    (.items[0].spec.securityContext.runAsUser == 65532) and
+    (.items[0].spec.securityContext.runAsGroup == 65532) and
+    (.items[0].spec.securityContext.seccompProfile.type == "RuntimeDefault") and
+    (.items[0].spec.containers[0].securityContext.allowPrivilegeEscalation == false) and
+    (.items[0].spec.containers[0].securityContext.readOnlyRootFilesystem == true) and
+    (.items[0].spec.containers[0].securityContext.capabilities.drop == ["ALL"]) and
+    (.items[0].spec.containers[0].image == "forge-api:0.1.0") and
+    (.items[0].status.containerStatuses[0].ready == true)
+  ' >/dev/null
+  kubectl --context kind-infraforge -n forge-dev get pod -l app.kubernetes.io/name=forge-api -o json | jq -r '.items[0] | "image=\(.spec.containers[0].image) user=\(.spec.securityContext.runAsUser):\(.spec.securityContext.runAsGroup) chaos_env=\(.spec.containers[0].env[] | select(.name=="CHAOS_ENABLED") | .value) ready=\(.status.containerStatuses[0].ready)"'
+  kubectl --context kind-infraforge -n forge-dev logs -l app.kubernetes.io/name=forge-api --tail=20
+  kubectl --context kind-infraforge -n forge-dev port-forward svc/forge-api 18080:80 >/tmp/forge-pf.log 2>&1 &
+  PF_PID=$!
+  for i in $(seq 1 20); do curl -fsS http://localhost:18080/healthz >/dev/null 2>&1 && break; sleep 1; done
+  curl -fsS http://localhost:18080/healthz
+  curl -fsS http://localhost:18080/readyz
+  curl -fsS http://localhost:18080/version
+  curl -fsS http://localhost:18080/version | jq -e '.version'
+  curl -fsS http://localhost:18080/ | grep -q 'InfraForge'
+  bash scripts/smoke-workload.sh --url http://localhost:18080
+  kill "$PF_PID"
+  kubectl --context kind-infraforge -n forge-dev get deploy forge-api
+  kubectl --context kind-infraforge -n forge-dev get pods -l app.kubernetes.io/name=forge-api
+
+Expected:
+  Context is `kind-infraforge`; node is Ready; `forge-dev` has restricted PSS
+  labels. `forge-api:0.1.0` is loaded into the kind node. The raw Deployment
+  and Service apply, rollout completes with 1/1 Available, the pod is Running
+  and Ready under the restricted namespace, and its live security context is
+  non-root UID/GID 65532, RuntimeDefault seccomp, no privilege escalation, all
+  capabilities dropped, read-only root filesystem, and no service-account token
+  mount. Service endpoints route to port 8080. Port-forward checks return
+  `/healthz` and `/readyz` `ok`, `/version` JSON `"0.1.0"`, `/` contains
+  `InfraForge`, `/metrics` includes `forge_api_http_requests_total`, and the
+  disabled `POST /chaos` returns 404 (`smoke_workload=passed`). Port-forward is
+  terminated afterward and the deployment remains running for Step 1.7.
+
+Observed:
+
+# Context and cluster:
+$ kubectl config current-context
+kind-infraforge
+$ kubectl --context kind-infraforge get nodes
+NAME                       STATUS   ROLES           AGE   VERSION
+infraforge-control-plane   Ready    control-plane   2d    v1.37.0
+$ kubectl --context kind-infraforge get ns forge-dev --show-labels
+NAME        STATUS   AGE   LABELS
+forge-dev   Active   47h   kubernetes.io/metadata.name=forge-dev,pod-security.kubernetes.io/audit=restricted,pod-security.kubernetes.io/enforce=restricted,pod-security.kubernetes.io/warn=restricted
+
+# Image load:
+$ docker image inspect forge-api:0.1.0 --format 'Id={{.Id}} Size={{.Size}} User={{.Config.User}}'
+Id=sha256:556e2346b2f5d5448a7eda6a2e98166878b4aed6ebd410e3317a789c2857ba73 Size=29566737 User=65532:65532
+$ kind load docker-image forge-api:0.1.0 --name infraforge
+Image: "forge-api:0.1.0" with ID "sha256:556e2346b2f5d5448a7eda6a2e98166878b4aed6ebd410e3317a789c2857ba73" not yet present on node "infraforge-control-plane", loading...
+$ docker exec infraforge-control-plane crictl images | grep -E 'forge-api|IMAGE'
+IMAGE                                           TAG                  IMAGE ID            SIZE
+docker.io/library/forge-api                     0.1.0                8d2dd6c9ba6e2       8.59MB
+
+# Apply and rollout (first apply created both resources; re-apply below reported unchanged):
+$ kubectl --context kind-infraforge apply -f workloads/forge-api/deploy/raw/
+deployment.apps/forge-api unchanged
+service/forge-api unchanged
+$ kubectl --context kind-infraforge -n forge-dev rollout status deploy/forge-api --timeout=120s
+deployment "forge-api" successfully rolled out
+$ kubectl --context kind-infraforge -n forge-dev get deploy,svc,pods -o wide
+NAME                        READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES            SELECTOR
+deployment.apps/forge-api   1/1     1            1           48s   forge-api    forge-api:0.1.0   app.kubernetes.io/name=forge-api
+
+NAME                TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE   SELECTOR
+service/forge-api   ClusterIP   10.96.122.70   <none>        80/TCP    48s   app.kubernetes.io/name=forge-api
+
+NAME                             READY   STATUS    RESTARTS   AGE   IP           NODE                       NOMINATED NODE   READINESS GATES
+pod/forge-api-5d4b8875d7-ltpcz   1/1     Running   0          47s   10.244.0.5   infraforge-control-plane   <none>           <none>
+$ kubectl --context kind-infraforge -n forge-dev get endpoints forge-api
+Warning: v1 Endpoints is deprecated in v1.33+; use discovery.k8s.io/v1 EndpointSlice
+NAME        ENDPOINTS         AGE
+forge-api   10.244.0.5:8080   47s
+
+# Live pod security/readiness assertions:
+$ kubectl --context kind-infraforge -n forge-dev get pod -l app.kubernetes.io/name=forge-api -o json | jq -e '...'
+(exit 0; full 11-clause security/readiness assertion from Commands)
+image=forge-api:0.1.0 user=65532:65532 chaos_env=false ready=true
+$ kubectl --context kind-infraforge -n forge-dev logs -l app.kubernetes.io/name=forge-api --tail=20
+{"time":"2026-12-21T20:37:23.447310993Z","level":"INFO","msg":"forge-api starting","addr":":8080","version":"0.1.0","commit":"unknown","go_version":"go1.27.5","chaos_enabled":false}
+
+# Port-forward and endpoint checks:
+port_forward_ready_attempt=2
+$ curl -fsS http://localhost:18080/healthz
+ok
+$ curl -fsS http://localhost:18080/readyz
+ok
+$ curl -fsS http://localhost:18080/version
+{"version":"0.1.0","commit":"unknown","buildDate":"unknown","goVersion":"go1.27.5"}
+$ curl -fsS http://localhost:18080/version | jq -e '.version'
+"0.1.0"
+$ curl -fsS http://localhost:18080/ | grep -q 'InfraForge'
+(exit 0)
+$ bash scripts/smoke-workload.sh --url http://localhost:18080
+base_url=http://localhost:18080
+OK: /healthz
+OK: /readyz
+OK: /version version=0.1.0 commit=unknown
+OK: / status page
+OK: /metrics
+OK: POST /chaos disabled (404)
+smoke_workload=passed
+$ cat /tmp/forge-pf.log
+Forwarding from 127.0.0.1:18080 -> 8080
+Forwarding from [::1]:18080 -> 8080
+Handling connection for 18080
+(remaining per-request "Handling connection for 18080" lines omitted; 12 total)
+port_forward_cleanup=ok
+
+# Final cluster state (deployment left running for Step 1.7):
+$ kubectl --context kind-infraforge -n forge-dev get deploy forge-api
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE
+forge-api   1/1     1            1           49s
+$ kubectl --context kind-infraforge -n forge-dev get pods -l app.kubernetes.io/name=forge-api
+NAME                         READY   STATUS    RESTARTS   AGE
+forge-api-5d4b8875d7-ltpcz   1/1     Running   0          49s
+
+Result: PASS. Raw manifests deployed to `forge-dev`, rollout healthy, live pod passes restricted-PSS checks, and port-forward smoke passed.
+
+Notes:
+  - The first apply run created the Deployment and Service (output: `deployment.apps/forge-api created`, `service/forge-api created`); the consolidated evidence run re-applied them unchanged.
+  - `kubectl get endpoints` printed a v1 Endpoints deprecation warning; the resource still showed endpoint `10.244.0.5:8080`.
+  - `kind load` reported the image not yet present on the node and loaded it; `crictl images` confirmed `docker.io/library/forge-api:0.1.0` on the node.
+  - `forge-api:0.1.0` remains a local development tag for the kind workflow; digest conversion for GitOps promotion is Step 2.2.
+  - No manifest or workload behavior changes were needed; `forge-dev` PSS labels were not modified.
+  - Port-forward was terminated and no Kubernetes resources outside `forge-dev` were changed.
