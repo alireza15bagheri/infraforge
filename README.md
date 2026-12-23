@@ -2,7 +2,7 @@
 
 > A local-first, GitOps-operated Kubernetes platform built to demonstrate the full DevOps lifecycle: **provision → package → deploy → secure → observe → release → recover**.
 
-**Status: Phase 1 in progress (Steps 1.1–1.6 complete, 2026-12-22).** Steps 1.1 and 1.2 were verified inside WSL2 (Ubuntu 26.04.1 LTS) with native Docker Engine, and `bash scripts/verify-tools.sh --strict` passes against the exact pins in `scripts/versions.env`, including digest-pinned `KIND_NODE_IMAGE` and `BUSYBOX_IMAGE`. Step 1.3 created and verified the single-node `kind` cluster `infraforge` (context `kind-infraforge`) from the digest-pinned config; the node is Ready, `/readyz` is `ok`, the default `standard` StorageClass exists, and ports 80/443 map to localhost. Step 1.4 seeded `forge-dev` with restricted Pod Security labels and passed a digest-pinned DNS smoke test. Step 1.5 added the minimal `forge-api` Go 1.27.5 service, unit tests, a basic PSS-compatible Dockerfile, raw Deployment/Service manifests, and `scripts/smoke-workload.sh`. Step 1.6 loaded `forge-api:0.1.0` into kind, deployed the raw manifests to `forge-dev`, and verified a 1/1 rollout under restricted PSS plus the port-forward smoke test. The cluster runs under the ADR-0002 constrained profile (4.80 GiB Docker-visible RAM, below the 6 GB working baseline). Phase 1 evidence is recorded through Step 1.6. **Next up is Step 1.7 (Phase 1 verification script and baseline tag).** The quickstart below is a target flow, not a working procedure until Phase 1 is complete.
+**Status: Phase 1 complete (Steps 1.1–1.7 verified; 2026-12-23 local / 2026-12-22 UTC).** Steps 1.1 and 1.2 were verified inside WSL2 (Ubuntu 26.04.1 LTS) with native Docker Engine, and `bash scripts/verify-tools.sh --strict` passes against the exact pins in `scripts/versions.env`, including digest-pinned `KIND_NODE_IMAGE` and `BUSYBOX_IMAGE`. Step 1.3 created and verified the single-node `kind` cluster `infraforge` (context `kind-infraforge`); the node is Ready, `/readyz` is `ok`, the default `standard` StorageClass exists, and ports 80/443 map to localhost. Step 1.4 seeded `forge-dev` with restricted Pod Security labels and passed a digest-pinned DNS smoke test. Step 1.5 added the minimal `forge-api` Go 1.27.5 service, unit tests, a basic PSS-compatible Dockerfile, raw Deployment/Service manifests, and `scripts/smoke-workload.sh`. Step 1.6 loaded `forge-api:0.1.0` into kind, deployed the raw manifests to `forge-dev`, and verified a 1/1 rollout under restricted PSS plus the port-forward smoke test. Step 1.7 added the repeatable Phase 1 gate `scripts/verify-phase-1.sh` (`verify_phase_1=passed`), which checks cluster/context readiness, PSS labels, deployment readiness, no `:latest` manifests, and the port-forward endpoint contract; the baseline is tagged `phase-1-baseline`. The cluster runs under the ADR-0002 constrained profile (4.80 GiB Docker-visible RAM, below the 6 GB working baseline). Phase 1 evidence is recorded through [`docs/evidence/phase-1/1.7-phase-1-verify.txt`](docs/evidence/phase-1/1.7-phase-1-verify.txt). **Next up is Step 2.1 (harden the Dockerfile and build context).**
 
 ## Executive overview
 
@@ -110,11 +110,31 @@ The 4 GB profile is a real constraint, not a marketing claim: the full lifecycle
 └── Taskfile.yml              # bring-up/verify/teardown entry points (Phase 10)
 ```
 
-Phase 1 artifacts present now: `scripts/verify-tools.sh`, `scripts/versions.env`, `scripts/cluster-create.sh`, `scripts/cluster-delete.sh`, `scripts/smoke-workload.sh`, `platform/kind/kind-config.yaml`, `platform/namespaces/forge-dev.yaml`, `workloads/forge-api/` (Go service, tests, Dockerfile, and raw manifests), `docs/TOOLS.md`, and `docs/evidence/phase-1/` (inventory, toolchain, kind cluster, cluster smoke, workload, and raw-deploy evidence). Directories above are targets for the phases that create them.
+Phase 1 artifacts present now: `scripts/verify-tools.sh`, `scripts/versions.env`, `scripts/cluster-create.sh`, `scripts/cluster-delete.sh`, `scripts/smoke-workload.sh`, `scripts/verify-phase-1.sh`, `platform/kind/kind-config.yaml`, `platform/namespaces/forge-dev.yaml`, `workloads/forge-api/` (Go service, tests, Dockerfile, and raw manifests), `docs/TOOLS.md`, and `docs/evidence/phase-1/` (inventory, toolchain, kind cluster, cluster smoke, workload, raw-deploy, and Phase 1 gate evidence). Directories above are targets for the phases that create them.
 
-## Quickstart (placeholder target flow)
+## Quickstart
 
-> **Not runnable yet.** Phase 1 creates the cluster and workload; Phase 10 validates this flow from a clean clone. Until then, treat the commands as the target contract.
+### Phase 1 verified flow (WSL2 / native Linux)
+
+The Phase 1 commands below were executed and verified in WSL2 Ubuntu 26.04; install the pinned tools from [`docs/TOOLS.md`](docs/TOOLS.md) first. Clean-clone bring-up as one procedure is still validated in Phase 10.
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+bash scripts/verify-tools.sh --strict
+bash scripts/cluster-create.sh
+kubectl --context kind-infraforge apply -f platform/namespaces/forge-dev.yaml
+(cd workloads/forge-api && go test ./... && go vet ./...)
+docker build -t forge-api:0.1.0 workloads/forge-api
+kind load docker-image forge-api:0.1.0 --name infraforge
+kubectl --context kind-infraforge apply -f workloads/forge-api/deploy/raw/
+bash scripts/verify-phase-1.sh
+```
+
+Expected: the single-node `kind` cluster `infraforge` exists with context `kind-infraforge`; `forge-api` rolls out `1/1` in `forge-dev` under restricted PSS; and the gate prints `verify_phase_1=passed`, including the port-forward `/healthz`, `/readyz`, `/version`, `/`, `/metrics`, and disabled `POST /chaos` checks. To tear down later: `bash scripts/cluster-delete.sh --yes` (requires current context `kind-infraforge`).
+
+### Full-platform target flow (validated in Phase 10)
+
+> **Not runnable yet.** Phases 2–10 add the hardened image, Helm packaging, GitOps, observability, and Taskfile. Until then, treat the commands as the target contract.
 
 Target flow after Phase 10:
 

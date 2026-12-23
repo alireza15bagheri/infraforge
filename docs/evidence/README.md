@@ -1,6 +1,6 @@
 # Evidence Index and Policy
 
-**Status:** Scaffold (planning baseline, 2026-12-18). Evidence folders are populated as each phase executes.
+**Status:** Phase 1 evidence is complete (2026-12-22 UTC); later phase folders are populated as each phase executes.
 
 ## Purpose
 
@@ -38,7 +38,7 @@ Notes:
 
 | Phase | Folder | Key evidence | Status |
 |-------|--------|--------------|--------|
-| 1 | `phase-1/` | Tool inventory, toolchain, kind create, cluster smoke, workload skeleton, raw deploy/port-forward | In progress (Steps 1.1–1.6 verified; Step 1.7 pending) |
+| 1 | `phase-1/` | Tool inventory, toolchain, kind create, cluster smoke, workload skeleton, raw deploy/port-forward, Phase 1 gate/baseline | Complete (Steps 1.1–1.7 verified; tagged `phase-1-baseline`) |
 | 2 | `phase-2/` | Hardened image security checks, digest, scan baseline | Planned |
 | 3 | `phase-3/` | PSS/quota checks, pod recreation, readiness failure, clean Helm install | Planned |
 | 4 | `phase-4/` | GitOps sync, drift self-heal, git revert rollback, sealed secret | Planned |

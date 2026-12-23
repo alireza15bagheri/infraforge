@@ -42,7 +42,7 @@ kubectl config current-context   # destructive steps: must print kind-infraforge
 
 | Phase | Gate | Depends on | Timebox | Verification script (created in final step) |
 |-------|------|------------|---------|---------------------------------------------|
-| 1 | [ ] Environment baseline + raw workload smoke test | — | Weeks 1–2 | `scripts/verify-phase-1.sh` |
+| 1 | [x] Environment baseline + raw workload smoke test | — | Weeks 1–2 | `scripts/verify-phase-1.sh` |
 | 2 | [ ] Hardened digest-pinned image | 1 | Week 3 | `scripts/verify-phase-2.sh` |
 | 3 | [ ] Kubernetes packaging with Helm + resilience | 1–2 | Weeks 4–5 | `scripts/verify-phase-3.sh` |
 | 4 | [ ] GitOps reconciliation, drift, rollback, sealed secret | 3 | Weeks 6–7 | `scripts/verify-phase-4.sh` |
@@ -198,6 +198,7 @@ kubectl config current-context   # destructive steps: must print kind-infraforge
 
 ### 1.7 Phase 1 gate, verification script, and baseline tag
 
+- **Status:** Complete (2026-12-23 local / 2026-12-22 UTC; verified in WSL2 Ubuntu 26.04). Added `scripts/verify-phase-1.sh` and verified `bash -n`, the gate run (`verify_phase_1=passed`), and `git diff --check`. The script checks context/API readiness, node readiness, `forge-dev` restricted PSS labels, `forge-api` rollout/pod readiness, absence of `:latest` in manifests, and the port-forward endpoint contract including `scripts/smoke-workload.sh`; evidence in `docs/evidence/phase-1/1.7-phase-1-verify.txt`. Phase 1 gate passed and annotated tag `phase-1-baseline` was created at the final commit. **Next step is 2.1.**
 - **Goal:** Encode Phase 1 checks in a repeatable script, confirm exit criteria, capture evidence, and tag `phase-1-baseline`.
 - **Prerequisites:** Steps 1.1–1.6 verified; all artifacts committed (except the tag).
 - **Primary artifacts:** `scripts/verify-phase-1.sh` (checks cluster, `forge-dev` PSS label, deployment readiness, port-forward `/healthz`, `/readyz`, `/version`, `/` status page, and no `:latest` in manifests), updated phase checklist, annotated tag `phase-1-baseline`.

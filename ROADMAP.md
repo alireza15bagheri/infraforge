@@ -1,6 +1,6 @@
 # InfraForge Roadmap
 
-**Status:** Planning baseline (2026-12-18).
+**Status:** Implementation in progress — Phase 1 complete (2026-12-23 local / 2026-12-22 UTC); Phase 2 next.
 **Horizon:** ~16 weeks at 5–8 hours/week (80–128 focused hours).
 **Target:** Local `kind` cluster, Linux host with 4–6 GB RAM, $0/month.
 
@@ -69,6 +69,7 @@ Hard ordering rules:
 
 ### Phase 1 — Orientation and environment baseline
 
+- **Status:** Complete (2026-12-23 local / 2026-12-22 UTC). Steps 1.1–1.7 verified in WSL2 Ubuntu 26.04; `scripts/verify-phase-1.sh` passed (`verify_phase_1=passed`) and the baseline is tagged `phase-1-baseline`. Evidence is indexed in [`docs/evidence/README.md`](docs/evidence/README.md) and the gate record is [`docs/evidence/phase-1/1.7-phase-1-verify.txt`](docs/evidence/phase-1/1.7-phase-1-verify.txt).
 - **Learning objectives:** control plane vs. data plane; desired state; platform layers (host → cluster → workload → delivery → observability); local workflow.
 - **Scope:** record host/tool versions; create a pinned single-node `kind` cluster; build the minimal `forge-api` walking skeleton; deploy raw manifests; smoke-test through `kubectl --context kind-infraforge port-forward`.
 - **Artifacts:** `docs/TOOLS.md`, `scripts/verify-tools.sh`, `scripts/versions.env`, `platform/kind/kind-config.yaml`, `workloads/forge-api/` source + basic Dockerfile, `workloads/forge-api/deploy/raw/`, Phase 1 evidence.

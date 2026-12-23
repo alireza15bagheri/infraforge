@@ -1,0 +1,27 @@
+# InfraForge Phase 1 gate verification
+Commit: 216bcac12d5640f48ef765969a6d336c1c4ef4f6
+Date (UTC): 2026-12-22T21:34:27Z
+Environment: Ubuntu 26.04.1 LTS; Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; RAM 4919 MiB; Docker 29.10.2; kubectl v1.37.0; git 2.53.0; jq 1.8.2; curl 8.18.0
+Repository state: dirty (8 uncommitted path(s))
+Command: bash scripts/verify-phase-1.sh
+Expected: context kind-infraforge; API /readyz ok; node Ready; forge-dev restricted PSS labels; forge-api rollout ready; no :latest manifests; port-forward endpoints pass
+Observed:
+OK: current context is kind-infraforge
+OK: API server /readyz=ok
+OK: node infraforge-control-plane Ready (v1.37.0)
+OK: namespace forge-dev Active with restricted PSS labels (enforce/audit/warn)
+deployment "forge-api" successfully rolled out
+OK: deployment forge-api ready (1/1, image=forge-api:0.1.0)
+OK: no :latest image references in 4 manifest(s)
+OK: port-forward ready on localhost:18080
+OK: port-forward /healthz, /readyz, /version (0.1.0), and / status page
+base_url=http://localhost:18080
+OK: /healthz
+OK: /readyz
+OK: /version version=0.1.0 commit=unknown
+OK: / status page
+OK: /metrics
+OK: POST /chaos disabled (404)
+smoke_workload=passed
+OK: port-forward stopped and localhost:18080 released
+verify_phase_1=passed
