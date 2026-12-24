@@ -1,6 +1,6 @@
 # Operational Runbook
 
-**Status:** In progress (2026-12-22): the cluster baseline, `forge-dev` PSS labels, and `forge-api` raw deployment/port-forward checks are verified through Step 1.6. Alert names and later recovery procedures are confirmed as matching phases are implemented.
+**Status:** In progress (2026-12-24): the cluster baseline, `forge-dev` PSS labels, digest-pinned `forge-api` raw deployment/port-forward checks, and in-cluster runtime security checks are verified through Step 2.3. Alert names and later recovery procedures are confirmed as matching phases are implemented.
 **Scope:** Local `kind-infraforge` cluster only. This is a learning/portfolio environment; never reuse these procedures against a real or unknown cluster.
 
 ## 0. Operating rules
@@ -71,6 +71,15 @@ curl -fsS -H 'Host: forge.local' http://localhost/readyz
 ```
 
 Expected: node `Ready`; CoreDNS pods `Running` and Ready; `forge-dev` exists with `pod-security.kubernetes.io/enforce=restricted` (and `audit`/`warn` restricted); all core pods `Running`/`Completed`; rollout successful; Argo CD apps `Synced`/`Healthy`; `/healthz` and `/readyz` return 2xx; `/metrics` includes `forge_api_http_requests_total`.
+
+### Runtime security check (verified in Step 2.3)
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+bash scripts/verify-runtime-security.sh
+```
+
+Expected: `verify_runtime_security=passed`. The non-destructive script waits for the API server and node, checks the `kind-infraforge` context and `forge-api` rollout/Ready pod, verifies Deployment and live Pod security contexts (non-root UID/GID `65532:65532`, `RuntimeDefault` seccomp, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, capabilities dropped `ALL` with none added, non-privileged), confirms the digest-pinned image and pod `imageID`, inspects the node containerd OCI runtime spec (`noNewPrivileges=true`, empty capabilities, read-only rootfs, seccomp `defaultAction=SCMP_ACT_ERRNO`), and probes `/bin/sh`, `/bin/bash`, and `/bin/ash` (each must fail with an executable-absent error). If a check fails, fix the manifest security context or image in Git; do not disable read-only rootfs or other hardening, and do not add a shell to the runtime image (use an ephemeral debug container). On WSL2, run it after `/readyz` is `ok` and the node is `Ready` in the same invocation; separate `wsl.exe` invocations can restart the Docker/kind node container and increment Pod restart counts without an application crash loop.
 
 ## 3. Access quick reference (planned ports)
 

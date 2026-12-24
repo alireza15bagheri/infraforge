@@ -83,7 +83,7 @@
 | `GET /metrics` | Prometheus exposition (`forge_api_http_requests_total`, `forge_api_http_request_duration_seconds`, `forge_api_build_info`) | Never faulted |
 | `POST /chaos` | Test-only fault injection (`mode=error`, `mode=latency`, `mode=off`) | Registered only when `CHAOS_ENABLED=true`; otherwise 404 |
 
-The status page is embedded in the binary, so the runtime image needs no writable filesystem or external assets. The workload is stateless; persistent storage is introduced only for the Phase 9 reliability exercise, isolated from `forge-api`. The raw manifests in `workloads/forge-api/deploy/raw/` target `forge-dev` and set PSS `restricted`-compatible security contexts; Step 1.6 deployed and verified them with the local dev tag. Step 2.1 replaced the basic image build with a digest-pinned distroless build, and Step 2.2 pins the raw Deployment to the captured digest (`forge-api@sha256:74578c79…fec98`).
+The status page is embedded in the binary, so the runtime image needs no writable filesystem or external assets. The workload is stateless; persistent storage is introduced only for the Phase 9 reliability exercise, isolated from `forge-api`. The raw manifests in `workloads/forge-api/deploy/raw/` target `forge-dev` and set PSS `restricted`-compatible security contexts; Step 1.6 deployed and verified them with the local dev tag. Step 2.1 replaced the basic image build with a digest-pinned distroless build, Step 2.2 pinned the raw Deployment to the captured digest (`forge-api@sha256:74578c79…fec98`), and Step 2.3 verified the live runtime security settings and absent shell through node containerd's OCI runtime spec (`scripts/verify-runtime-security.sh`).
 
 ## 3. Runtime and delivery flow
 
@@ -222,7 +222,7 @@ No service in the core is exposed on a public interface or a cloud load balancer
 ## 9. Security posture (core)
 
 - **Supply chain:** pinned base images, Trivy HIGH/CRITICAL gate, Syft SBOM, Cosign keyless signature, digest-pinned deployment, traceability record.
-- **Runtime:** non-root, read-only rootfs, no shell in distroless image, dropped capabilities, `RuntimeDefault` seccomp, PSS `restricted`.
+- **Runtime:** non-root, read-only rootfs, no shell in distroless image, dropped capabilities, `RuntimeDefault` seccomp, PSS `restricted`. Verified in Step 2.3 for the running `forge-api` pod: UID/GID `65532:65532`, `noNewPrivileges=true`, empty capabilities, read-only rootfs, seccomp `defaultAction=SCMP_ACT_ERRNO`, digest-pinned image/`imageID`, and failed `/bin/sh`, `/bin/bash`, and `/bin/ash` exec probes (`scripts/verify-runtime-security.sh`, `verify_runtime_security=passed`).
 - **Secrets:** Sealed Secrets only; no plaintext secret in Git; sealed-secret key backed up offline; CI uses OIDC and least-privilege permissions.
 - **Access:** no workload cluster-admin; Argo CD/observability admin access via port-forward and local credentials; kubeconfig not committed.
 - **Network:** localhost-only; ingress HTTP; NetworkPolicy enforcement not claimed on default kind CNI; TLS and admission policy engine are stretch.

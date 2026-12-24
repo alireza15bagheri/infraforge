@@ -1,6 +1,6 @@
 # Evidence Index and Policy
 
-**Status:** Phase 1 evidence is complete (2026-12-22 UTC); Phase 2 is in progress (Steps 2.1–2.2 recorded 2026-12-23–24 UTC); later phase folders are populated as each phase executes.
+**Status:** Phase 1 evidence is complete (2026-12-22 UTC); Phase 2 is in progress (Steps 2.1–2.3 recorded 2026-12-23–24 UTC); later phase folders are populated as each phase executes.
 
 ## Purpose
 
@@ -39,7 +39,7 @@ Notes:
 | Phase | Folder | Key evidence | Status |
 |-------|--------|--------------|--------|
 | 1 | `phase-1/` | Tool inventory, toolchain, kind create, cluster smoke, workload skeleton, raw deploy/port-forward, Phase 1 gate/baseline | Complete (Steps 1.1–1.7 verified; tagged `phase-1-baseline`) |
-| 2 | `phase-2/` | Hardened image security checks, digest deployment proof, scan baseline | In progress (Steps 2.1–2.2 recorded; 2.3–2.5 pending) |
+| 2 | `phase-2/` | Hardened image security checks, digest deployment proof, runtime security proof, scan baseline | In progress (Steps 2.1–2.3 recorded; 2.4–2.5 pending) |
 | 3 | `phase-3/` | PSS/quota checks, pod recreation, readiness failure, clean Helm install | Planned |
 | 4 | `phase-4/` | GitOps sync, drift self-heal, git revert rollback, sealed secret | Planned |
 | 5 | `phase-5/` | CI run, Trivy gate, SBOM, cosign verify, digest traceability PR | Planned |

@@ -1,6 +1,6 @@
 # InfraForge Image Contract: `forge-api`
 
-**Status:** Draft — Steps 2.1 and 2.2 complete (2026-12-24 local / 2026-12-23–24 UTC). `workloads/forge-api/deploy/raw/deployment.yaml` is pinned to the promoted digest `forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98`; Step 2.3 will prove runtime security settings in-cluster, and Step 2.4 will add the formal size and vulnerability baseline.
+**Status:** Draft — Steps 2.1–2.3 complete (2026-12-24 local / 2026-12-23–24 UTC). `workloads/forge-api/deploy/raw/deployment.yaml` is pinned to the promoted digest `forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98`; Step 2.3 proved the runtime security settings in-cluster, and Step 2.4 will add the formal size and vulnerability baseline.
 
 ## Base images (digest-pinned)
 
@@ -29,10 +29,10 @@ The pins live in `scripts/versions.env` as `GO_BUILDER_IMAGE` and `RUNTIME_BASE_
 ## Runtime contract
 
 - **User/group:** `65532:65532` (distroless `nonroot`), enforced in the image and matched by the raw Deployment security context.
-- **No shell:** the runtime image has no `/bin/sh` or package manager. The Step 2.1 probe exits `127` with `runc` reporting `stat /bin/sh: no such file or directory`. Debug with Kubernetes ephemeral containers, not by adding a shell to the image.
+- **No shell:** the runtime image has no `/bin/sh` or package manager. The Step 2.1 local probe exited `127` with `runc` reporting `stat /bin/sh: no such file or directory`; Step 2.3 verified in-cluster that exec probes for `/bin/sh`, `/bin/bash`, and `/bin/ash` fail with executable-absent errors (`stat /bin/sh: no such file or directory` for `/bin/sh`, rc=1). Debug with Kubernetes ephemeral containers, not by adding a shell to the image.
 - **Command:** `CMD ["/usr/local/bin/forge-api"]` (no `ENTRYPOINT`). The binary takes no CLI flags, so using `CMD` lets `docker run <image> /bin/sh ...` fail fast as a shell-absence probe and lets debug invocations replace the command directly.
 - **Static binary:** `CGO_ENABLED=0`; the build-stage check reports `not a dynamic executable`.
-- **State and ports:** stateless, listens on `8080` by default (`PORT`), `CHAOS_ENABLED=false` by default, and requires no writable filesystem paths. The raw Deployment already declares `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, all capabilities dropped, and `RuntimeDefault` seccomp; Step 2.2 verified the new image runs in-cluster under those settings, and Step 2.3 formally verifies runtime enforcement.
+- **State and ports:** stateless, listens on `8080` by default (`PORT`), `CHAOS_ENABLED=false` by default, and requires no writable filesystem paths. The raw Deployment declares `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, all capabilities dropped, and `RuntimeDefault` seccomp; Step 2.2 verified the digest-pinned image runs in-cluster under those settings, and Step 2.3 verified live enforcement in the node OCI runtime spec plus shell absence with `scripts/verify-runtime-security.sh`.
 - **Build arguments and labels:** `scripts/build-image.sh` supplies `VERSION`, `COMMIT` (from `git rev-parse HEAD`), and UTC `BUILD_DATE` (RFC 3339). A bare `docker build` without these arguments defaults `COMMIT` and `BUILD_DATE` to `unknown` and `VERSION` to `0.1.0`.
 - **Digest behavior:** Go build flags are deterministic, but BuildKit image metadata/attestations mean the image index digest changes on rebuild. Step 2.2 therefore builds once, captures the digest, and deploys that exact digest rather than rebuilding per environment. The promoted local build is the image-index digest `sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98` (written to the Git-ignored `dist/image-digest.txt`). Rebuilding changes the digest; update the Deployment, evidence, and `kind` load after any rebuild.
 
@@ -82,6 +82,16 @@ fi
 - **Promotion rule:** never commit or run a tag-referenced workload manifest (`forge-api:0.2.0` is only the local build/load name). Build once, capture the digest with `--output`, pin the manifest to `forge-api@$DIGEST` with `yq` using that exact build, load that same image, and verify both the live Deployment image and pod `imageID`. Never rebuild between digest capture and deployment; after any rebuild, repeat the flow and update the manifest, evidence, and node image. Roll back with Git (restore the previous manifest or `git revert`), never by committing a tag-based manifest.
 - **Local kind quirk observed:** Docker `29.10.2` + kind `v0.33.0` `kind load docker-image` registered `docker.io/library/forge-api:0.2.0` and an `import-2026-12-24@sha256:0261...` name in node containerd, but not a `docker.io/library/forge-api@sha256:74578...` name. Kubelet's CRI pull then attempted Docker Hub for the digest reference (`ImagePullBackOff`, `pull access denied`). Registering the digest name locally with `ctr -n k8s.io images tag --force --skip-reference-check` resolved it with no registry pull; see RUNBOOK §5.1.
 - **Evidence:** [`docs/evidence/phase-2/2.2-digest.txt`](evidence/phase-2/2.2-digest.txt).
+
+## Runtime security verification (Step 2.3)
+
+`bash scripts/verify-runtime-security.sh` proves the running workload's hardening in-cluster and prints `verify_runtime_security=passed`:
+
+- **Deployment and live Pod:** `runAsNonRoot: true`, `runAsUser`/`runAsGroup` `65532:65532`, `seccompProfile.type: RuntimeDefault`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, capabilities drop `["ALL"]` with no additions, and `privileged: false`.
+- **Digest pin:** Deployment image is `forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98`; the running pod's `imageID` is `docker.io/library/forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98`.
+- **OCI runtime spec (node containerd `crictl inspect`):** `CONTAINER_RUNNING`, process UID/GID `65532:65532`, `noNewPrivileges: true`, empty capabilities, root filesystem `readonly: true`, and seccomp `defaultAction: SCMP_ACT_ERRNO`.
+- **No usable shell:** exec probes for `/bin/sh`, `/bin/bash`, and `/bin/ash` all fail with executable-absent errors (rc=1), as expected for the distroless runtime.
+- **Evidence:** [`docs/evidence/phase-2/2.3-runtime-security.txt`](evidence/phase-2/2.3-runtime-security.txt).
 
 ## Step 2.1 local build artifact (superseded for deployment by Step 2.2)
 

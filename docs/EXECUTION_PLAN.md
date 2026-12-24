@@ -267,6 +267,7 @@ kubectl config current-context   # destructive steps: must print kind-infraforge
 
 ### 2.3 Prove runtime security settings in-cluster
 
+- **Status:** Complete (2026-12-24 local / 2026-12-24 UTC; verified in WSL2 Ubuntu 26.04). Added `scripts/verify-runtime-security.sh` and ran the plan's Deployment security-context, digest-pin, and shell-probe commands plus the script (`verify_runtime_security=passed`). Verified live Deployment/Pod security contexts (`runAsNonRoot`, UID/GID `65532:65532`, `RuntimeDefault` seccomp, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, capabilities drop `ALL` with none added, non-privileged), digest-pinned image and pod `imageID` containing `sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98`, and node containerd OCI runtime spec (UID/GID `65532`, `noNewPrivileges=true`, empty capabilities, read-only rootfs, seccomp `defaultAction=SCMP_ACT_ERRNO`). `/bin/sh`, `/bin/bash`, and `/bin/ash` exec probes failed as expected with executable-absent errors. No manifest or image changes were needed. Evidence: `docs/evidence/phase-2/2.3-runtime-security.txt`. **Next step is 2.4** (image size and vulnerability baseline).
 - **Goal:** Verify the running pod is non-root, read-only, capability-free, seccomp-defaulted, digest-pinned, and has no usable shell.
 - **Prerequisites:** Step 2.2 verified.
 - **Primary artifacts:** `scripts/verify-runtime-security.sh`, evidence `2.3-runtime-security.txt`, `docs/IMAGE.md` security section.

@@ -1,0 +1,89 @@
+# InfraForge Step 2.3 in-cluster runtime security verification
+
+Commit: 7ccad14a6e6f0537903985340249cfd434fc665c (HEAD; tree dirty while evidence was captured)
+Date (UTC): 2026-12-24T07:38:07Z to 2026-12-24T07:41:15Z (local 2026-12-24)
+Environment: Ubuntu 26.04.1 LTS (WSL2); Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; 12 CPUs; RAM observed 5926 MiB OS-visible / Docker MemTotal 6214664192 bytes; Docker Engine 29.10.2; kubectl v1.37.0; kind v0.33.0; jq 1.8.2; Go 1.27.5 linux/amd64; git 2.53.0
+Repository state: dirty (Step 2.3 changes uncommitted while evidence was captured)
+Commands and observed results:
+
+== Step 2.3 prove runtime security settings in-cluster ==
+date_utc=2026-12-24T07:38:07Z
+commit=7ccad14a6e6f0537903985340249cfd434fc665c
+host=Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; cpus=12; mem_mib=5926
+docker=server=29.10.2 mem=6214664192
+tools: kubectl=v1.37.0 kind=kind v0.33.0 go1.26.7 linux/amd64 jq=jq-1.8.2 go=go version go1.27.5 linux/amd64 git=git version 2.53.0
+
+== syntax check ==
+$ bash -n scripts/verify-runtime-security.sh
+bash_n=passed
+
+== wait for cluster/API/node ==
+$ kubectl --context kind-infraforge get --raw='/readyz'
+cluster_ready=ok (attempt 2)
+$ kubectl --context kind-infraforge get nodes
+NAME                       STATUS   ROLES           AGE     VERSION
+infraforge-control-plane   Ready    control-plane   4d11h   v1.37.0
+$ kubectl --context kind-infraforge -n forge-dev get deploy forge-api -o wide
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES                                                                              SELECTOR
+forge-api   1/1     1            1           2d11h   forge-api    forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98   app.kubernetes.io/name=forge-api
+$ kubectl --context kind-infraforge -n forge-dev get pods -l app.kubernetes.io/name=forge-api -o wide
+NAME                         READY   STATUS    RESTARTS     AGE   IP           NODE                       NOMINATED NODE   READINESS GATES
+forge-api-6dd7657679-nsqqw   0/1     Running   6 (7s ago)   22m   10.244.0.2   infraforge-control-plane   <none>           <none>
+
+== plan 2.3 verification commands ==
+$ kubectl --context kind-infraforge -n forge-dev get deploy forge-api -o jsonpath='{.spec.template.spec.securityContext}' | jq -e '.runAsNonRoot == true and .seccompProfile.type == "RuntimeDefault"'
+true
+pod_security_context_check=passed
+$ kubectl --context kind-infraforge -n forge-dev get deploy forge-api -o jsonpath='{.spec.template.spec.containers[0].securityContext}' | jq -e '.allowPrivilegeEscalation == false and .readOnlyRootFilesystem == true and (.capabilities.drop | index("ALL"))'
+true
+container_security_context_check=passed
+$ kubectl --context kind-infraforge -n forge-dev get deploy forge-api -o jsonpath='{.spec.template.spec.containers[0].image}' | grep -q '@sha256:'
+forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+digest_pinned_image_check=passed
+$ if kubectl --context kind-infraforge -n forge-dev exec deploy/forge-api -- /bin/sh -c 'id' >/dev/null 2>&1; then echo "ERROR: exec shell succeeded"; exit 1; fi
+shell_exec_failure_check=passed
+shell_probe_rc=1
+shell_probe_output=error: Internal error occurred: Internal error occurred: error executing command in container: failed to exec in container: failed to start exec "66d2c8d553442bb01c07ed41c3cd3adf16764a1f63e806f95cb781306c997ec0": OCI runtime exec failed: exec failed: unable to start container process: exec: "/bin/sh": stat /bin/sh: no such file or directory
+
+== scripts/verify-runtime-security.sh ==
+$ bash scripts/verify-runtime-security.sh
+OK: current context is kind-infraforge
+OK: API server /readyz=ok
+OK: deployment forge-api rolled out and pod Ready
+OK: Deployment pod securityContext is non-root 65532:65532 with RuntimeDefault seccomp
+OK: Deployment container securityContext drops ALL capabilities, is non-privileged, and has a read-only rootfs
+OK: Deployment image is digest-pinned (forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98)
+OK: live pod forge-api-6dd7657679-nsqqw on infraforge-control-plane uses digest sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98 (imageID=docker.io/library/forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98)
+OK: OCI runtime spec enforces UID/GID 65532:65532, noNewPrivileges, empty capabilities, read-only rootfs, and seccomp defaultAction=SCMP_ACT_ERRNO
+OK: shell probe for /bin/sh failed as expected (rc=1; executable absent)
+OK: shell probe for /bin/bash failed as expected (rc=1; executable absent)
+OK: shell probe for /bin/ash failed as expected (rc=1; executable absent)
+verify_runtime_security=passed
+
+== post-check pod state ==
+$ kubectl --context kind-infraforge -n forge-dev get pods -l app.kubernetes.io/name=forge-api -o wide
+NAME                         READY   STATUS    RESTARTS      AGE   IP           NODE                       NOMINATED NODE   READINESS GATES
+forge-api-6dd7657679-nsqqw   1/1     Running   6 (14s ago)   22m   10.244.0.2   infraforge-control-plane   <none>           <none>
+run_finished_utc=2026-12-24T07:38:23Z
+step23_run=passed
+
+== static checks (Git Bash) ==
+Date (UTC): 2026-12-24T07:41:15Z
+$ for script in scripts/*.sh; do bash -n "$script"; done
+bash_n_all=passed
+$ bash scripts/verify-runtime-security.sh --help >/dev/null
+help=passed (exit 0)
+$ bash scripts/verify-runtime-security.sh --bogus >/dev/null 2>&1
+unknown_arg_rc=2
+$ bash scripts/verify-runtime-security.sh extra >/dev/null 2>&1
+extra_arg_rc=2
+$ git diff --check
+git_diff_check=passed
+
+Diagnostics and notes:
+- New artifact: `scripts/verify-runtime-security.sh` (bash script invoked as `bash scripts/verify-runtime-security.sh`, uses `set -euo pipefail`, only `--help` flag; argument validation happens before any cluster call and rejects unknown/extra arguments with exit 2).
+- No manifest, Dockerfile, image, or digest changes were needed; `workloads/forge-api/deploy/raw/deployment.yaml` stays on `forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98` (version labels `0.2.0`). No `:latest` reference was introduced.
+- The script's OCI runtime assertion used `docker exec infraforge-control-plane crictl inspect <container-id>` on node `infraforge-control-plane`; it verified `CONTAINER_RUNNING`, process UID/GID `65532:65532`, `noNewPrivileges=true`, empty process capabilities, `root.readonly=true`, and seccomp `defaultAction=SCMP_ACT_ERRNO`.
+- Shell probes for `/bin/sh`, `/bin/bash`, and `/bin/ash` all failed with rc=1 and executable-absent errors; no shell was added and no ephemeral debug container was needed.
+- WSL2 behavior: at the start of the run the pod showed `0/1 Running` with `RESTARTS 6 (7s ago)` because the preceding separate `wsl.exe` invocation stopped/restarted the Docker/kind node container; the script waited for rollout/Ready and all checks passed, and the pod ended `1/1 Running` with the same restart count (6). This was a host/container restart artifact, not an application crash loop. Run live checks in the same WSL invocation after `/readyz` is `ok` and the node is `Ready` (see `RUNBOOK.md` §2 runtime security check and §5.1 WSL2 note).
+- Temporary helper files `.tmp-step23-run.sh` and `.tmp-step23-run.log` were deleted after capturing this evidence; `dist/` remains Git-ignored.
