@@ -1,6 +1,6 @@
 # InfraForge Roadmap
 
-**Status:** Implementation in progress — Phase 1 complete (2026-12-23 local / 2026-12-22 UTC); Phase 2 next.
+**Status:** Implementation in progress — Phase 1 complete (2026-12-23 local / 2026-12-22 UTC); Phase 2 in progress (Steps 2.1–2.2 verified 2026-12-24 local / 2026-12-23–24 UTC).
 **Horizon:** ~16 weeks at 5–8 hours/week (80–128 focused hours).
 **Target:** Local `kind` cluster, Linux host with 4–6 GB RAM, $0/month.
 

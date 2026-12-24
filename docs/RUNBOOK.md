@@ -111,7 +111,7 @@ Alert names are the target contract; confirm exact names in Phase 7 (`platform/o
 
 ## 5. Recovery procedures
 
-### 5.1 Pod CrashLoop / not ready
+### 5.1 Pod CrashLoop / not ready / image pull issues
 
 ```bash
 kubectl --context kind-infraforge -n forge-dev get pods -l app.kubernetes.io/name=forge-api
@@ -124,6 +124,31 @@ kubectl --context kind-infraforge -n forge-dev get events --sort-by=.lastTimesta
 - If caused by bad config: fix in Git, let Argo CD sync.
 - If caused by resources/quota: inspect `kubectl --context kind-infraforge -n forge-dev describe resourcequota,limitrange`, node pressure; free memory or reduce replicas/requests.
 - Rollback fallback (pre-Rollouts): `kubectl --context kind-infraforge -n forge-dev rollout undo deploy/forge-api`. Prefer Git revert; record any imperative rollback for follow-up.
+
+#### Image pull / digest-resolution failure
+
+```bash
+kubectl --context kind-infraforge -n forge-dev describe pod -l app.kubernetes.io/name=forge-api
+kubectl --context kind-infraforge -n forge-dev get events --sort-by=.lastTimestamp | tail -n 20
+docker image inspect forge-api:0.2.0 --format 'Id={{.Id}} RepoDigests={{json .RepoDigests}}'
+cat dist/image-digest.txt
+docker exec infraforge-control-plane ctr -n k8s.io images ls -q | grep forge-api || true
+```
+
+- **Symptom on local `kind`:** a pod referencing `forge-api@sha256:...` stays `ImagePullBackOff` with `failed to resolve reference "docker.io/library/forge-api@sha256:...": pull access denied, repository does not exist or may require authorization`. Confirm the node has `docker.io/library/forge-api:0.2.0` from `kind load` and that the manifest digest matches `cat dist/image-digest.txt`.
+- **Cause:** with Docker 29.10.2 and kind v0.33.0, `kind load docker-image` registered only the tag/import image names in node containerd; no local image name existed for `docker.io/library/forge-api@sha256:...`, so kubelet's CRI pull fell through to a remote registry lookup. Only do this for a local `kind` cluster and an image already loaded by `kind load`; never push or pull secrets/tags from a registry to work around it.
+- **Recovery (register the already-loaded image under its digest name, no registry pull):**
+  ```bash
+  DIGEST="$(cat dist/image-digest.txt)"
+  docker exec infraforge-control-plane ctr -n k8s.io images tag --force --skip-reference-check \
+    'docker.io/library/forge-api:0.2.0' "docker.io/library/forge-api@${DIGEST}"
+  kubectl --context kind-infraforge -n forge-dev rollout status deploy/forge-api --timeout=180s
+  kubectl --context kind-infraforge -n forge-dev get pod -l app.kubernetes.io/name=forge-api \
+    -o jsonpath='{range .items[*]}{.metadata.name}{" imageID="}{.status.containerStatuses[0].imageID}{"\n"}{end}'
+  ```
+  Expected: rollout reports `deployment "forge-api" successfully rolled out` and pod `imageID` contains the captured digest suffix. Verify the Deployment reference with `kubectl --context kind-infraforge -n forge-dev get deploy forge-api -o jsonpath='{.spec.template.spec.containers[0].image}'` equals `forge-api@${DIGEST}`.
+- If the digest no longer matches after a rebuild: rebuild once with `bash scripts/build-image.sh --tag 0.2.0 --output dist/image-digest.txt`, update the manifest with `yq`, re-run `kind load`, and repeat the digest tag command. Never replace the digest with a tag to make the pull succeed. Roll back by restoring the Deployment manifest from Git (`git checkout -- workloads/forge-api/deploy/raw/deployment.yaml` before commit, or `git revert` after) and re-verify rollout.
+- **WSL2 note:** separate `wsl.exe` invocations can stop the Docker/kind node container, which increments pod restart counts and briefly drops readiness; wait for `/readyz` `ok` and node `Ready` in the same invocation before treating a restart as an application CrashLoop.
 
 ### 5.2 Bad release / failed canary
 

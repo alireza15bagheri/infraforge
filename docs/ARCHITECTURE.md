@@ -83,7 +83,7 @@
 | `GET /metrics` | Prometheus exposition (`forge_api_http_requests_total`, `forge_api_http_request_duration_seconds`, `forge_api_build_info`) | Never faulted |
 | `POST /chaos` | Test-only fault injection (`mode=error`, `mode=latency`, `mode=off`) | Registered only when `CHAOS_ENABLED=true`; otherwise 404 |
 
-The status page is embedded in the binary, so the runtime image needs no writable filesystem or external assets. The workload is stateless; persistent storage is introduced only for the Phase 9 reliability exercise, isolated from `forge-api`. The raw manifests in `workloads/forge-api/deploy/raw/` target `forge-dev` and set PSS `restricted`-compatible security contexts; Step 1.6 deployed and verified them with the local dev tag. Step 2.1 replaces the basic image build with a digest-pinned distroless build, and Step 2.2 converts the raw Deployment to a pinned digest.
+The status page is embedded in the binary, so the runtime image needs no writable filesystem or external assets. The workload is stateless; persistent storage is introduced only for the Phase 9 reliability exercise, isolated from `forge-api`. The raw manifests in `workloads/forge-api/deploy/raw/` target `forge-dev` and set PSS `restricted`-compatible security contexts; Step 1.6 deployed and verified them with the local dev tag. Step 2.1 replaced the basic image build with a digest-pinned distroless build, and Step 2.2 pins the raw Deployment to the captured digest (`forge-api@sha256:74578c79…fec98`).
 
 ## 3. Runtime and delivery flow
 

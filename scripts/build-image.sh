@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Build the hardened forge-api image with digest-pinned base images and OCI
-# metadata. Step 2.1 provides the build wrapper; Step 2.2 adds digest output.
+# metadata. Builds once per invocation and, with --output, records the exact
+# image digest that was built so manifests can reference that immutable image.
 #
 # Usage:
-#   scripts/build-image.sh [--tag <version>]
+#   scripts/build-image.sh [--tag <version>] [--output <path>]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,7 +15,7 @@ DOCKERFILE="$CONTEXT_DIR/Dockerfile"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/build-image.sh [--tag <version>]
+Usage: scripts/build-image.sh [--tag <version>] [--output <path>]
 
 Builds the hardened forge-api image from workloads/forge-api using the
 digest-pinned GO_BUILDER_IMAGE and RUNTIME_BASE_IMAGE from scripts/versions.env.
@@ -22,9 +23,14 @@ The build passes VERSION, COMMIT, and UTC BUILD_DATE build arguments so the
 image carries matching OCI labels and /version metadata.
 
 Options:
-  --tag <version>  Image version/tag, for example 0.2.0 (default: 0.1.0).
-                   A bare version builds forge-api:<version>.
-  -h, --help       Show this help and exit.
+  --tag <version>   Image version/tag, for example 0.2.0 (default: 0.1.0).
+                    A bare version builds forge-api:<version>.
+  --output <path>   After the build, inspect the image digest (sha256:...)
+                    and write it atomically to <path> (parent directories are
+                    created). Relative paths are resolved from the current
+                    directory. Do not rebuild between capturing the digest and
+                    deploying it; rebuilds can change the digest.
+  -h, --help        Show this help and exit.
 
 The runtime image is distroless and shell-free; it runs as UID/GID 65532.
 EOF
@@ -46,11 +52,18 @@ is_digest_pinned() {
 }
 
 TAG="0.1.0"
+OUTPUT=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --tag)
       [ "$#" -ge 2 ] || { printf 'ERROR: --tag requires a value\n' >&2; usage >&2; exit 2; }
       TAG="$2"
+      shift 2
+      ;;
+    --output)
+      [ "$#" -ge 2 ] || { printf 'ERROR: --output requires a path\n' >&2; usage >&2; exit 2; }
+      [ -n "$2" ] || { printf 'ERROR: --output requires a non-empty path\n' >&2; usage >&2; exit 2; }
+      OUTPUT="$2"
       shift 2
       ;;
     -h|--help)
@@ -84,6 +97,15 @@ case "$TAG" in
 esac
 [ -n "$VERSION" ] || die "--tag must include a version"
 [ "$VERSION" != "latest" ] || die "latest tags are prohibited"
+
+OUTPUT_DIR=""
+if [ -n "$OUTPUT" ]; then
+  [ ! -d "$OUTPUT" ] || die "--output points to a directory: $OUTPUT"
+  OUTPUT_DIR="$(dirname -- "$OUTPUT")"
+  if [ -e "$OUTPUT_DIR" ] && [ ! -d "$OUTPUT_DIR" ]; then
+    die "--output parent is not a directory: $OUTPUT_DIR"
+  fi
+fi
 
 # shellcheck disable=SC1090
 . "$VERSIONS_FILE"
@@ -122,3 +144,22 @@ DOCKER_BUILDKIT=1 docker build \
   "$CONTEXT_DIR"
 
 printf 'Built %s\n' "$IMAGE_REF"
+
+if [ -n "$OUTPUT" ]; then
+  DIGEST="$(docker image inspect "$IMAGE_REF" --format '{{.Id}}')"
+  case "$DIGEST" in
+    sha256:*) ;;
+    *) die "unexpected image digest for ${IMAGE_REF}: ${DIGEST:-<empty>}" ;;
+  esac
+  printf '%s' "${DIGEST#sha256:}" | grep -Eq '^[0-9a-f]{64}$' \
+    || die "image digest for ${IMAGE_REF} is not a sha256 digest: $DIGEST"
+
+  mkdir -p -- "$OUTPUT_DIR" || die "cannot create output directory: $OUTPUT_DIR"
+  OUTPUT_TMP="$(mktemp "${OUTPUT_DIR}/.image-digest.XXXXXX")"
+  trap 'rm -f -- "${OUTPUT_TMP:-}"' EXIT
+  printf '%s\n' "$DIGEST" > "$OUTPUT_TMP"
+  mv -f -- "$OUTPUT_TMP" "$OUTPUT"
+  trap - EXIT
+  printf 'Digest: %s\n' "$DIGEST"
+  printf 'Wrote digest to %s\n' "$OUTPUT"
+fi

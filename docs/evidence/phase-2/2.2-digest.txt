@@ -1,0 +1,198 @@
+# InfraForge Step 2.2 build-once digest deployment verification
+
+Commit: 744f8818be81223446e40f8ddda623f9d95d1588 (HEAD before this step; tree dirty while evidence was captured)
+Date (UTC): 2026-12-24T07:15:45Z to 2026-12-24T07:33:19Z (local 2026-12-24)
+Environment: Ubuntu 26.04.1 LTS (WSL2); Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; 12 CPUs; RAM observed 5926 MiB OS-visible / Docker MemTotal 6214668288 bytes (finish run 6214656000); Docker Engine 29.10.2; kubectl v1.37.0; kind v0.33.0; yq v4.55.1; jq 1.8.2; Go 1.27.5 linux/amd64; git 2.53.0
+Repository state: dirty (Step 2.2 changes uncommitted while evidence was captured; `verify-phase-1.sh` reported 16 uncommitted paths before temp cleanup)
+Commands and observed results:
+
+== Build once and capture digest ==
+$ bash scripts/build-image.sh --tag 0.2.0 --output dist/image-digest.txt
+Building forge-api:0.2.0 from /mnt/e/projects/infraforge/workloads/forge-api
+GO_BUILDER_IMAGE=golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a
+RUNTIME_BASE_IMAGE=gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+VERSION=0.2.0 COMMIT=744f8818be81223446e40f8ddda623f9d95d1588 BUILD_DATE=2026-12-24T07:15:53Z
+#12 [build 6/6] RUN go build ... -X main.version=0.2.0 -X main.commit=744f8818be81223446e40f8ddda623f9d95d1588 -X main.buildDate=2026-12-24T07:15:53Z -o /out/forge-api ./cmd/server -> DONE 11.3s
+#14 exporting to image
+#14 exporting layers 0.4s done
+#14 exporting manifest sha256:ef4c97c64df7faff8540ca540a8dc95b19b613daf708574a01158bb9634469f0 0.0s done
+#14 exporting config sha256:7921215d8e74d8da681c530ccb901f9b72e06ecdc3f8ef9780a52aacffb347b4 0.0s done
+#14 exporting attestation manifest sha256:b1794a59b19033f2a3e5c41a5f502e63ba506e4de9afd68ce40f5df1a5ec8916 0.0s done
+#14 exporting manifest list sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98 0.0s done
+#14 naming to docker.io/library/forge-api:0.2.0 done
+Built forge-api:0.2.0
+Digest: sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+Wrote digest to dist/image-digest.txt
+DIGEST=sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+digest_file_bytes=72 digest_file_lines=1
+digest_format=passed
+docker_image_inspect_id=sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+docker_image_id_equals_digest=passed
+Id=sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98 Size=23282679 User=65532:65532 Cmd=[/usr/local/bin/forge-api]
+{"version":"0.2.0","revision":"744f8818be81223446e40f8ddda623f9d95d1588","created":"2026-12-24T07:15:53Z"}
+
+== Update raw Deployment to the captured digest ==
+$ yq -i '.spec.template.spec.containers[0].image = "forge-api@" + strenv(DIGEST)' workloads/forge-api/deploy/raw/deployment.yaml
+$ yq -i '.metadata.labels["app.kubernetes.io/version"] = "0.2.0" | .spec.template.metadata.labels["app.kubernetes.io/version"] = "0.2.0"' workloads/forge-api/deploy/raw/deployment.yaml
+manifest_image=forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+manifest_image_matches_digest=passed
+raw_manifests_no_latest=passed
+
+== Load into kind and apply ==
+$ kind load docker-image forge-api:0.2.0 --name infraforge
+Image: "forge-api:0.2.0" with ID "sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98" not yet present on node "infraforge-control-plane", loading...
+kind_load=passed
+$ kubectl --context kind-infraforge apply -f workloads/forge-api/deploy/raw/
+deployment.apps/forge-api configured
+service/forge-api unchanged
+$ kubectl --context kind-infraforge -n forge-dev rollout status deploy/forge-api --timeout=180s
+Waiting for deployment "forge-api" rollout to finish: 1 old replicas are pending termination...
+error: timed out waiting for the condition
+
+== Failure diagnosis: local digest reference did not resolve in kind ==
+- New pod `forge-api-6dd7657679-nsqqw` was `0/1 ImagePullBackOff`; the previous pod `forge-api-5d4b8875d7-ltpcz` (`image=forge-api:0.1.0`) remained `1/1 Running` serving traffic during the failure.
+- Describe pod events reported:
+  Failed to pull image "forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98": ...
+  failed to resolve reference "docker.io/library/forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98":
+  pull access denied, repository does not exist or may require authorization: server message: insufficient_scope: authorization failed
+- Node containerd image names before recovery (`docker exec infraforge-control-plane ctr -n k8s.io images ls -q`):
+  docker.io/library/forge-api:0.1.0
+  docker.io/library/forge-api:0.2.0
+  import-2026-12-21@sha256:8d3f0565fa3e1aaa01ae625b23736e47880c5ac29438394d802eb6fab64210b3
+  import-2026-12-24@sha256:026179ea392b5212dd2eaaa88ca155ac59f7e6afa6a9a0dc67866149cc45ca8c
+  (The loaded image existed under the tag/import names, but there was no `docker.io/library/forge-api@sha256:74578...` digest name in node containerd, so kubelet's CRI pull fell through to a remote registry lookup.)
+- `docker save` / `docker image inspect` confirmed Docker had only `forge-api:0.2.0` with `Id`/`RepoDigests` `sha256:74578...`; `docker tag forge-api:0.2.0 forge-api@sha256:74578...` failed with `refusing to create a tag with a digest reference` (expected Docker CLI behavior).
+
+== Resolution: register the already-loaded image under its digest name in node containerd (no registry pull) ==
+Date (UTC): 2026-12-24T07:23:53Z
+$ docker exec infraforge-control-plane ctr -n k8s.io images tag --force --skip-reference-check \
+    'docker.io/library/forge-api:0.2.0' "docker.io/library/forge-api@${DIGEST}"
+docker.io/library/forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+tag_rc=0
+$ docker exec infraforge-control-plane crictl inspecti "docker.io/library/forge-api@${DIGEST}"
+{"id":"sha256:7921215d8e74d8da681c530ccb901f9b72e06ecdc3f8ef9780a52aacffb347b4","repoTags":["docker.io/library/forge-api:0.2.0"],"repoDigests":["docker.io/library/forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98","docker.io/library/import-2026-12-24@sha256:026179ea392b5212dd2eaaa88ca155ac59f7e6afa6a9a0dc67866149cc45ca8c"]}
+inspect_digest_rc=0
+
+== Step 2.2 verification after digest name registration (same image build; no rebuild) ==
+Date (UTC): 2026-12-24T07:25:47Z to 2026-12-24T07:26:20Z
+$ test "$(docker image inspect forge-api:0.2.0 --format '{{.Id}}')" = "$DIGEST"
+docker_image_inspect_id=sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+docker_image_id_equals_digest=passed
+$ kubectl --context kind-infraforge get --raw='/readyz'
+readyz=ok; node infraforge-control-plane Ready (v1.37.0)
+$ kubectl --context kind-infraforge -n forge-dev rollout status deploy/forge-api --timeout=180s
+Waiting for deployment "forge-api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "forge-api" rollout to finish: 1 old replicas are pending termination...
+deployment "forge-api" successfully rolled out
+$ kubectl --context kind-infraforge -n forge-dev get deploy forge-api -o jsonpath='{.spec.template.spec.containers[0].image}'
+live_deployment_image=forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+deployment_image_matches_digest=passed
+$ kubectl --context kind-infraforge -n forge-dev get deploy forge-api -o wide
+NAME        READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES
+forge-api   1/1     1            1           2d10h   forge-api    forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+$ kubectl --context kind-infraforge -n forge-dev get pods -l app.kubernetes.io/name=forge-api
+NAME                         READY   STATUS    RESTARTS      AGE   IP           NODE                       NOMINATED NODE   READINESS GATES
+forge-api-6dd7657679-nsqqw   1/1     Running   2 (27s ago)   10m   10.244.0.3   infraforge-control-plane   <none>           <none>
+$ kubectl --context kind-infraforge -n forge-dev get pods -l app.kubernetes.io/name=forge-api -o jsonpath='{range .items[*]}{.metadata.name}{" ready="}{range .status.conditions[?(@.type=="Ready")]}{.status}{end}{" phase="}{.status.phase}{" image="}{.spec.containers[0].image}{" imageID="}{.status.containerStatuses[0].imageID}{"\n"}{end}'
+forge-api-6dd7657679-nsqqw ready=True phase=Running image=forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98 imageID=docker.io/library/forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+pod_image_id_contains_digest=passed
+
+== Port-forward smoke (Service forge-api, localhost:18080) ==
+healthz=ok
+readyz=ok
+version={"version":"0.2.0","commit":"744f8818be81223446e40f8ddda623f9d95d1588","buildDate":"2026-12-24T07:15:53Z","goVersion":"go1.27.5"}
+version_endpoint_0_2_0=passed
+$ bash scripts/smoke-workload.sh --url http://127.0.0.1:18080
+base_url=http://127.0.0.1:18080
+OK: /healthz
+OK: /readyz
+OK: /version version=0.2.0 commit=744f8818be81223446e40f8ddda623f9d95d1588
+OK: / status page
+OK: /metrics
+OK: POST /chaos disabled (404)
+smoke_workload=passed
+
+== Phase 1 gate regression check ==
+$ bash scripts/verify-phase-1.sh
+# InfraForge Phase 1 gate verification
+Commit: 744f8818be81223446e40f8ddda623f9d95d1588
+Date (UTC): 2026-12-24T07:26:18Z
+Environment: Ubuntu 26.04.1 LTS; Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; RAM 5927 MiB; Docker 29.10.2; kubectl v1.37.0; git 2.53.0; jq 1.8.2; curl 8.18.0
+Repository state: dirty (16 uncommitted path(s))
+Command: bash scripts/verify-phase-1.sh
+Expected: context kind-infraforge; API /readyz ok; node Ready; forge-dev restricted PSS labels; forge-api rollout ready; no :latest manifests; port-forward endpoints pass
+OK: current context is kind-infraforge
+OK: API server /readyz=ok
+OK: node infraforge-control-plane Ready (v1.37.0)
+OK: namespace forge-dev Active with restricted PSS labels (enforce/audit/warn)
+deployment "forge-api" successfully rolled out
+OK: deployment forge-api ready (1/1, image=forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98)
+OK: no :latest image references in 4 manifest(s)
+OK: port-forward ready on localhost:18080
+OK: port-forward /healthz, /readyz, /version (0.2.0), and / status page
+base_url=http://localhost:18080
+OK: /healthz
+OK: /readyz
+OK: /version version=0.2.0 commit=744f8818be81223446e40f8ddda623f9d95d1588
+OK: / status page
+OK: /metrics
+OK: POST /chaos disabled (404)
+smoke_workload=passed
+OK: port-forward stopped and localhost:18080 released
+verify_phase_1=passed
+
+== Final state check ==
+Date (UTC): 2026-12-24T07:29:01Z
+$ kubectl --context kind-infraforge -n forge-dev get deploy forge-api -o jsonpath='deploy={.spec.template.spec.containers[0].image}{" readyReplicas="}{.status.readyReplicas}{"/"}{.status.replicas}{" observedGeneration="}{.status.observedGeneration}{"\n"}'
+deploy=forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98 readyReplicas=1/1 observedGeneration=2
+$ kubectl --context kind-infraforge -n forge-dev get pods -l app.kubernetes.io/name=forge-api -o wide
+NAME                         READY   STATUS    RESTARTS      AGE   IP          NODE                       NOMINATED NODE   READINESS GATES
+forge-api-6dd7657679-nsqqw   1/1     Running   3 (18s ago)   12m   10.244.0.2  infraforge-control-plane   <none>           <none>
+$ kubectl --context kind-infraforge -n forge-dev get pods -l app.kubernetes.io/name=forge-api -o jsonpath='{range .items[*]}{.metadata.name}{" phase="}{.status.phase}{" ready="}{range .status.conditions[?(@.type=="Ready")]}{.status}{end}{" restarts="}{.status.containerStatuses[0].restartCount}{" imageID="}{.status.containerStatuses[0].imageID}{"\n"}{end}'
+forge-api-6dd7657679-nsqqw phase=Running ready=True restarts=3 imageID=docker.io/library/forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+$ kubectl --context kind-infraforge -n forge-dev logs -l app.kubernetes.io/name=forge-api --tail=10
+{"time":"2026-12-24T07:28:53.98375944Z","level":"INFO","msg":"forge-api starting","addr":":8080","version":"0.2.0","commit":"744f8818be81223446e40f8ddda623f9d95d1588","go_version":"go1.27.5","chaos_enabled":false}
+
+== Static and final consistency checks ==
+Date (UTC): 2026-12-24T07:33:19Z
+$ for script in scripts/*.sh; do bash -n "$script"; done
+bash_n=passed
+$ bash scripts/build-image.sh --output; bash scripts/build-image.sh --tag latest; bash scripts/build-image.sh --output workloads/forge-api
+missing_arg_rc=2 latest_rc=1 output_dir_rc=1
+argument_rejection=passed
+$ test "$(cat dist/image-digest.txt)" = "$(docker image inspect forge-api:0.2.0 --format '{{.Id}}')"
+docker_image_id_equals_digest=passed
+$ yq -e '.spec.template.spec.containers[0].image == "forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98" and .metadata.labels["app.kubernetes.io/version"] == "0.2.0" and .spec.template.metadata.labels["app.kubernetes.io/version"] == "0.2.0" and (.spec.template.spec.containers[0].image | test(":latest$") | not)' workloads/forge-api/deploy/raw/deployment.yaml
+manifest_digest_and_labels=passed
+$ kubeconform -strict -summary workloads/forge-api/deploy/raw/
+Summary: 2 resources found in 2 files - Valid: 2, Invalid: 0, Errors: 0, Skipped: 0
+kubeconform=passed
+$ grep -RInE ':latest([^[:alnum:]_-]|$)' workloads/forge-api/deploy/raw/
+raw_manifests_no_latest=passed
+$ bash scripts/verify-tools.sh --strict
+OK: git 2.53.0
+OK: Docker Engine 29.10.2
+OK: kubectl 1.37.0
+OK: kind 0.33.0
+OK: Helm 4.3.3
+OK: jq 1.8.2
+OK: yq 4.55.1
+OK: curl 8.18.0
+OK: Go 1.27.5
+OK: kubeconform 0.8.0
+OK: KIND_NODE_IMAGE digest-pinned
+OK: BUSYBOX_IMAGE digest-pinned
+OK: GO_BUILDER_IMAGE digest-pinned
+OK: RUNTIME_BASE_IMAGE digest-pinned
+OK: GO_BUILDER_IMAGE matches Dockerfile default
+OK: RUNTIME_BASE_IMAGE matches Dockerfile default
+OK: Docker daemon reachable
+verify_tools_strict=passed
+$ git diff --check
+git_diff_check=passed
+
+Diagnostics and notes:
+- The first rollout attempt failed as described above because local kind containerd had the tag/import names but no digest name for the loaded image. The remote pull error was resolved entirely locally with `ctr -n k8s.io images tag --force --skip-reference-check`; no image was pushed or pulled from a registry, and the original digest-pinned manifest was not changed to a tag.
+- The image was built exactly once in this step; no rebuild happened between capturing `dist/image-digest.txt` and deploying. `dist/` is Git-ignored.
+- WSL2 behavior observed during this run: each separate `wsl.exe` invocation can stop the Docker/kind node container; on the next invocation the pod container is restarted by the node, incrementing restart count (at 07:28:54Z the pod's previous state was `Unknown`, exitCode 255, 07:28:44Z, and it became `Ready=True` again by 07:29:01Z with normal application startup logs). This is a host/container restart artifact, not an application crash loop; wait for `/readyz` `ok` and node Ready in the same invocation before diagnosing.
+- The raw Deployment keeps its restricted-PSS security context and read-only root filesystem; formal in-cluster security verification is Step 2.3.
