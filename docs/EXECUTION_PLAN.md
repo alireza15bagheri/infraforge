@@ -224,6 +224,7 @@ kubectl config current-context   # destructive steps: must print kind-infraforge
 
 ### 2.1 Harden the Dockerfile and build context
 
+- **Status:** Complete (2026-12-24 local / 2026-12-23 UTC; verified in WSL2 Ubuntu 26.04). Replaced the Alpine runtime with digest-pinned `golang:1.27.5` and `gcr.io/distroless/static-debian13:nonroot` base images, static `CGO_ENABLED=0` binary with deterministic build flags, UID/GID `65532:65532`, OCI labels, tightened `.dockerignore`, and `scripts/build-image.sh`; extended `scripts/verify-tools.sh --strict` for the new digest pins and Dockerfile defaults. Verified remote tag-to-digest resolution, `bash -n`, Go unit/vet/mod checks, the build/inspect/shell-absence checks below, static-link check (`not a dynamic executable`), local container smoke, `scripts/build-image.sh`, and `git diff --check`. Evidence: `docs/evidence/phase-2/2.1-hardened-image.txt`. **Next step is 2.2.** No cluster or Deployment changes were made.
 - **Goal:** Replace the basic build with a multi-stage, digest-pinned, distroless image: static Go binary, non-root UID 65532, no shell, OCI labels, deterministic build flags, clean `.dockerignore`.
 - **Prerequisites:** Phase 1 gate passed; Go and Docker working; `DOCKER_BUILDKIT=1` available.
 - **Primary artifacts:** `workloads/forge-api/Dockerfile`, `workloads/forge-api/.dockerignore`, `scripts/build-image.sh`, updated `scripts/versions.env` (`GO_BUILDER_IMAGE`, `RUNTIME_BASE_IMAGE` pinned by digest), `docs/IMAGE.md` (draft).

@@ -22,14 +22,19 @@ Usage: scripts/verify-tools.sh --inventory | --strict
                runtime, repository state, and core tool availability.
   --strict     Source scripts/versions.env and fail unless every pinned tool is
                installed at its exact pinned version and the Docker daemon is
-               reachable. Also requires KIND_NODE_IMAGE to be digest-pinned.
+               reachable. Also requires KIND_NODE_IMAGE, BUSYBOX_IMAGE,
+               GO_BUILDER_IMAGE, and RUNTIME_BASE_IMAGE to be digest-pinned and
+               the forge-api Dockerfile base defaults to match the builder and
+               runtime pins.
 
 Pinned variables read by --strict (exact versions, optional leading "v"):
   GIT_VERSION DOCKER_VERSION KUBECTL_VERSION KIND_VERSION KIND_NODE_IMAGE
   HELM_VERSION JQ_VERSION YQ_VERSION CURL_VERSION GO_VERSION KUBECONFORM_VERSION
-  BUSYBOX_IMAGE
+  BUSYBOX_IMAGE GO_BUILDER_IMAGE RUNTIME_BASE_IMAGE
 
-  KIND_NODE_IMAGE and BUSYBOX_IMAGE must both be pinned by digest.
+  KIND_NODE_IMAGE, BUSYBOX_IMAGE, GO_BUILDER_IMAGE, and RUNTIME_BASE_IMAGE must
+  all be pinned by digest. GO_BUILDER_IMAGE and RUNTIME_BASE_IMAGE defaults in
+  workloads/forge-api/Dockerfile must exactly match scripts/versions.env.
 EOF
 }
 
@@ -357,6 +362,26 @@ run_strict() {
     esac
   }
 
+  check_dockerfile_pin() {
+    local var="$1"
+    local expected="${!var:-}"
+    local dockerfile="$REPO_ROOT/workloads/forge-api/Dockerfile"
+    local actual
+    if [ -z "$expected" ]; then
+      return 0
+    fi
+    if [ ! -r "$dockerfile" ]; then
+      check_fail "$var: cannot read workloads/forge-api/Dockerfile to verify its pin"
+      return 0
+    fi
+    actual="$(sed -nE "s/^[[:space:]]*ARG[[:space:]]+${var}=([^[:space:]]+)[[:space:]]*$/\1/p" "$dockerfile" | sed -n '1p')"
+    if [ "$actual" != "$expected" ]; then
+      check_fail "$var: Dockerfile default does not match scripts/versions.env"
+      return 0
+    fi
+    printf 'OK: %s matches Dockerfile default\n' "$var"
+  }
+
   check_tool "git" git GIT_VERSION
   check_tool "Docker Engine" docker DOCKER_VERSION
   check_tool "kubectl" kubectl KUBECTL_VERSION
@@ -370,6 +395,10 @@ run_strict() {
 
   check_image_pin KIND_NODE_IMAGE
   check_image_pin BUSYBOX_IMAGE
+  check_image_pin GO_BUILDER_IMAGE
+  check_image_pin RUNTIME_BASE_IMAGE
+  check_dockerfile_pin GO_BUILDER_IMAGE
+  check_dockerfile_pin RUNTIME_BASE_IMAGE
 
   if command -v docker >/dev/null 2>&1; then
     if docker info >/dev/null 2>&1; then

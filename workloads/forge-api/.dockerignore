@@ -1,8 +1,18 @@
+# Keep the build context limited to source inputs needed by the Go build.
 .git
 .gitignore
+
+# Docker reads these separately; they are not application inputs.
 .dockerignore
 Dockerfile
+
+# Kubernetes manifests and local build outputs are not needed in the image.
 deploy/
 dist/
 coverage.out
+*.out
 *.test
+
+# Never send local environment files into the build context.
+.env
+.env.*

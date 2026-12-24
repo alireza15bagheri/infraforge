@@ -252,7 +252,7 @@ Velero and Chaos Mesh are stretch goals (8 GB+). Git configuration is backed up 
 
 **Consequences:** Upgrades require deliberate PRs; some setup steps have more verbose commands. Version bumps are tracked and verified. `scripts/check-no-latest.sh` enforces the rule in CI and locally.
 
-**Verification impact:** Phase 2/5 `scripts/check-no-latest.sh`; `cosign verify` on digests; `helm template` output inspected for tags. Step 1.2 implementation (2026-12-19): `scripts/versions.env` pins the core CLI toolchain, Go, and the `kindest/node` image digest; `scripts/verify-tools.sh --strict` fails closed on missing/mismatched versions or a non-digest-pinned node image.
+**Verification impact:** Phase 2/5 `scripts/check-no-latest.sh`; `cosign verify` on digests; `helm template` output inspected for tags. Step 1.2 implementation (2026-12-19): `scripts/versions.env` pins the core CLI toolchain, Go, and the `kindest/node` image digest; `scripts/verify-tools.sh --strict` fails closed on missing/mismatched versions or a non-digest-pinned node image. Step 2.1 implementation (2026-12-23 UTC): `scripts/versions.env` pins `GO_BUILDER_IMAGE` (`golang:1.27.5@sha256:3e9fdd83…f6d1a`) and `RUNTIME_BASE_IMAGE` (`gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87…79b5`); `workloads/forge-api/Dockerfile` mirrors those defaults by digest, and both `scripts/verify-tools.sh --strict` and `scripts/build-image.sh` fail on pin or Dockerfile drift. The distroless runtime has no shell, runs as `65532:65532`, and uses `CMD` (the binary takes no CLI args) so direct command probes fail fast when `/bin/sh` is absent. The deployed digest is captured and promoted in Step 2.2.
 
 ---
 
