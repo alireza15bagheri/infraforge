@@ -1,0 +1,77 @@
+# InfraForge Step 2.4 image size baseline verification
+
+Commit: 7c2582870338939a4fe4658ef3f1b609c5aa71b9 (HEAD; tree dirty while evidence was captured)
+Date (UTC): 2026-12-24T22:04:15Z to 2026-12-24T22:07:02Z (local 2026-12-25)
+Environment: Ubuntu 26.04.1 LTS (WSL2); Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; 12 CPUs; RAM observed 5926 MiB OS-visible; Docker Engine 29.10.2 build 57d3ebd; Trivy v0.77.0; git 2.53.0
+Repository state: dirty (Step 2.4 files uncommitted while evidence was captured)
+Commands and observed results:
+
+== Environment and tool version ==
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-12-24T22:04:15Z
+$ docker --version
+Docker version 29.10.2, build 57d3ebd
+$ trivy --version
+Version: 0.77.0
+$ git --version
+git version 2.53.0
+
+== Strict pinned-tool check (includes Trivy v0.77.0) ==
+$ bash scripts/verify-tools.sh --strict
+OK: git 2.53.0
+OK: Docker Engine 29.10.2
+OK: kubectl 1.37.0
+OK: kind 0.33.0
+OK: Helm 4.3.3
+OK: jq 1.8.2
+OK: yq 4.55.1
+OK: curl 8.18.0
+OK: Go 1.27.5
+OK: kubeconform 0.8.0
+OK: Trivy 0.77.0
+OK: KIND_NODE_IMAGE digest-pinned
+OK: BUSYBOX_IMAGE digest-pinned
+OK: GO_BUILDER_IMAGE digest-pinned
+OK: RUNTIME_BASE_IMAGE digest-pinned
+OK: GO_BUILDER_IMAGE matches Dockerfile default
+OK: RUNTIME_BASE_IMAGE matches Dockerfile default
+OK: Docker daemon reachable
+verify_tools_strict=passed
+
+== Local image identity (same digest built once in Step 2.2) ==
+$ cat dist/image-digest.txt
+sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+$ test "$(docker image inspect forge-api:0.2.0 --format '{{.Id}}')" = "$(cat dist/image-digest.txt)"
+image_id_matches_digest_file=passed
+$ docker image inspect forge-api:0.2.0 --format 'Id={{.Id}} Created={{.Created}} Os={{.Os}} Architecture={{.Architecture}} Size={{.Size}} User={{.Config.User}} Cmd={{json .Config.Cmd}} RepoDigests={{json .RepoDigests}}'
+Id=sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98 Created=2026-12-24T10:46:11.862309741+03:30 Os=linux Architecture=amd64 Size=23282679 User=65532:65532 Cmd=["/usr/local/bin/forge-api"] RepoDigests=["forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98"]
+
+== Plan 2.4 size command ==
+$ docker image inspect forge-api:0.2.0 --format 'size_bytes={{.Size}} layers={{len .RootFS.Layers}}'
+size_bytes=23282679 layers=14
+
+== Final image state ==
+$ docker image inspect forge-api:0.2.0 --format 'size_bytes={{.Size}} layers={{len .RootFS.Layers}} id={{.Id}}'
+size_bytes=23282679 layers=14 id=sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+run_finished_utc=2026-12-24T22:07:02Z
+step24_run=passed
+
+== Tool-pin inventory and fail-closed checks ==
+$ bash scripts/verify-tools.sh --inventory
+Tools: git=2.53.0 docker=29.10.2 kubectl=1.37.0 kind=0.33.0 helm=4.3.3 jq=1.8.2 yq=4.55.1 curl=8.18.0 go=1.27.5 kubeconform=0.8.0 trivy=0.77.0
+Blocker: none detected by inventory
+inventory_trivy_pin=passed
+$ PATH="<temp-shim-with-trivy-9.9.9>:$PATH" bash scripts/verify-tools.sh --strict
+FAIL: Trivy: installed 9.9.9 != pinned 0.77.0 (TRIVY_VERSION)
+verify_tools_strict=failed (1 failure(s))
+strict_mismatch_rc=1
+strict_trivy_fail_closed=passed
+$ bash scripts/verify-tools.sh --strict
+verify_tools_strict=passed (real pinned toolchain re-check; exit 0)
+
+Diagnostics and notes:
+- The image was not rebuilt in Step 2.4. `forge-api:0.2.0` still has image ID and RepoDigest `sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98`, matching the digest promoted in Step 2.2; no manifest, Dockerfile, dependency, or cluster state was changed.
+- Observed image size is 23,282,679 bytes (about 22.2 MiB) with 14 RootFS layers; runtime OS metadata detected by Trivy is Debian 13.8 and the workload binary is `/usr/local/bin/forge-api` (Go binary).
+- Trivy installation provenance: `trivy_0.77.0_Linux-64bit.tar.gz` from the GitHub `aquasecurity/trivy` `v0.77.0` release was verified against `trivy_0.77.0_checksums.txt` (expected and actual SHA-256 `c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6`) before installing to `$HOME/.local/bin/trivy`.
+- Vulnerability scan output is recorded separately in `docs/evidence/phase-2/2.4-trivy.txt`; gate outcome was 0 HIGH/CRITICAL findings (`scan_image=passed`).
+- No WSL2 restart/readiness artifact affected this step: only Docker daemon access and the local image were needed; no `kind` cluster resources were touched.

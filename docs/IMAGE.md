@@ -1,6 +1,6 @@
 # InfraForge Image Contract: `forge-api`
 
-**Status:** Draft — Steps 2.1–2.3 complete (2026-12-24 local / 2026-12-23–24 UTC). `workloads/forge-api/deploy/raw/deployment.yaml` is pinned to the promoted digest `forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98`; Step 2.3 proved the runtime security settings in-cluster, and Step 2.4 will add the formal size and vulnerability baseline.
+**Status:** Draft — Steps 2.1–2.4 complete (2026-12-25 local / 2026-12-23–24 UTC). `workloads/forge-api/deploy/raw/deployment.yaml` is pinned to the promoted digest `forge-api@sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98`; Step 2.3 proved the runtime security settings in-cluster, Step 2.4 recorded the size and HIGH/CRITICAL vulnerability baseline (0 findings), and Step 2.5 will encode the Phase 2 gate and baseline tag.
 
 ## Base images (digest-pinned)
 
@@ -34,7 +34,7 @@ The pins live in `scripts/versions.env` as `GO_BUILDER_IMAGE` and `RUNTIME_BASE_
 - **Static binary:** `CGO_ENABLED=0`; the build-stage check reports `not a dynamic executable`.
 - **State and ports:** stateless, listens on `8080` by default (`PORT`), `CHAOS_ENABLED=false` by default, and requires no writable filesystem paths. The raw Deployment declares `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, all capabilities dropped, and `RuntimeDefault` seccomp; Step 2.2 verified the digest-pinned image runs in-cluster under those settings, and Step 2.3 verified live enforcement in the node OCI runtime spec plus shell absence with `scripts/verify-runtime-security.sh`.
 - **Build arguments and labels:** `scripts/build-image.sh` supplies `VERSION`, `COMMIT` (from `git rev-parse HEAD`), and UTC `BUILD_DATE` (RFC 3339). A bare `docker build` without these arguments defaults `COMMIT` and `BUILD_DATE` to `unknown` and `VERSION` to `0.1.0`.
-- **Digest behavior:** Go build flags are deterministic, but BuildKit image metadata/attestations mean the image index digest changes on rebuild. Step 2.2 therefore builds once, captures the digest, and deploys that exact digest rather than rebuilding per environment. The promoted local build is the image-index digest `sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98` (written to the Git-ignored `dist/image-digest.txt`). Rebuilding changes the digest; update the Deployment, evidence, and `kind` load after any rebuild.
+- **Digest behavior:** Go build flags are deterministic, but BuildKit image metadata/attestations mean the image index digest changes on rebuild. Step 2.2 therefore builds once, captures the digest, and deploys that exact digest rather than rebuilding per environment. The promoted local build is the image-index digest `sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98` (written to the Git-ignored `dist/image-digest.txt`). Rebuilding changes the digest; update the Deployment, evidence, and `kind` load (and re-run `scripts/scan-image.sh`) after any rebuild.
 
 ## Build context
 
@@ -92,6 +92,25 @@ fi
 - **OCI runtime spec (node containerd `crictl inspect`):** `CONTAINER_RUNNING`, process UID/GID `65532:65532`, `noNewPrivileges: true`, empty capabilities, root filesystem `readonly: true`, and seccomp `defaultAction: SCMP_ACT_ERRNO`.
 - **No usable shell:** exec probes for `/bin/sh`, `/bin/bash`, and `/bin/ash` all fail with executable-absent errors (rc=1), as expected for the distroless runtime.
 - **Evidence:** [`docs/evidence/phase-2/2.3-runtime-security.txt`](evidence/phase-2/2.3-runtime-security.txt).
+
+## Size and vulnerability baseline (Step 2.4)
+
+Measured on 2026-12-24 UTC (local 2026-12-25) against the promoted local `forge-api:0.2.0` image (`sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98`) with Docker Engine 29.10.2 and pinned Trivy v0.77.0:
+
+| Metric | Observed baseline |
+|--------|-------------------|
+| Image size | `23,282,679` bytes (~22.2 MiB) |
+| Layers (`len .RootFS.Layers`) | `14` |
+| Build base image | `golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a` |
+| Runtime base image | `gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5` |
+| Platform / runtime | `linux/amd64`; Debian 13.8 metadata; workload binary `/usr/local/bin/forge-api` (Go binary); non-root `65532:65532` |
+| Trivy vulnerability DB | version `2`; `UpdatedAt` `2026-12-24 19:11:03 UTC`; `DownloadedAt` `2026-12-24 22:07:00 UTC` |
+| HIGH/CRITICAL scan | **0 findings**: `debian 13.8` (6 packages) `0`; `usr/local/bin/forge-api` (`gobinary`) `0` |
+| Gate command / result | `bash scripts/scan-image.sh forge-api:0.2.0` → `scan_image=passed`, exit `0` |
+
+- **Gate behavior:** `scripts/scan-image.sh <image-ref>` pins Trivy via `TRIVY_VERSION="v0.77.0"` from `scripts/versions.env`, refuses `:latest`, untagged (implicit latest), and invalid digest references, verifies the local Docker image exists before scanning (no remote pull), and runs `trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --no-progress --disable-telemetry --skip-version-check`. Any HIGH/CRITICAL finding or scan error exits non-zero; no ignore files, `--ignore-unfixed`, or severity lowering are allowed.
+- **Remediation:** on findings, update the pinned builder/runtime base digest or Go dependency, rebuild once, re-run the Step 2.2 digest pin/load/deploy flow and this baseline scan, and record new evidence. Never suppress findings to pass the gate. No cluster changes are required for the scan itself.
+- **Evidence:** [`docs/evidence/phase-2/2.4-image-size.txt`](evidence/phase-2/2.4-image-size.txt) and [`docs/evidence/phase-2/2.4-trivy.txt`](evidence/phase-2/2.4-trivy.txt).
 
 ## Step 2.1 local build artifact (superseded for deployment by Step 2.2)
 

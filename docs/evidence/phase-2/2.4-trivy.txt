@@ -1,0 +1,105 @@
+# InfraForge Step 2.4 Trivy HIGH/CRITICAL vulnerability baseline verification
+
+Commit: 7c2582870338939a4fe4658ef3f1b609c5aa71b9 (HEAD; tree dirty while evidence was captured)
+Date (UTC): 2026-12-24T22:04:15Z to 2026-12-24T22:07:02Z (local 2026-12-25)
+Environment: Ubuntu 26.04.1 LTS (WSL2); Linux 6.18.58.1-microsoft-standard-WSL2 x86_64; 12 CPUs; RAM observed 5926 MiB OS-visible; Docker Engine 29.10.2 build 57d3ebd; Trivy v0.77.0; git 2.53.0
+Repository state: dirty (Step 2.4 files uncommitted while evidence was captured)
+Commands and observed results:
+
+== Trivy version (pre-scan) ==
+$ trivy --version
+Version: 0.77.0
+
+== Plan 2.4 vulnerability gate ==
+$ bash scripts/scan-image.sh forge-api:0.2.0 2>&1 | tee .tmp-step24-trivy.log
+OK: trivy 0.77.0 matches scripts/versions.env
+scan_image_ref=forge-api:0.2.0
+scan_image_id=sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+2026-12-25T01:34:21+03:30	INFO	[vulndb] Need to update DB
+2026-12-25T01:34:21+03:30	INFO	[vulndb] Downloading vulnerability DB...
+2026-12-25T01:34:21+03:30	INFO	[vulndb] Downloading artifact...	repo="mirror.gcr.io/aquasec/trivy-db:2"
+2026-12-25T01:37:00+03:30	INFO	[vulndb] Artifact successfully downloaded	repo="mirror.gcr.io/aquasec/trivy-db:2"
+2026-12-25T01:37:00+03:30	INFO	[vuln] Vulnerability scanning is enabled
+2026-12-25T01:37:02+03:30	INFO	Detected OS	family="debian" version="13.8"
+2026-12-25T01:37:02+03:30	INFO	[debian] Detecting vulnerabilities...	os_version="13" pkg_num=6
+2026-12-25T01:37:02+03:30	INFO	Number of language-specific files	num=1
+2026-12-25T01:37:02+03:30	INFO	[gobinary] Detecting vulnerabilities...
+
+Report Summary
+
+┌───────────────────────────────┬──────────┬─────────────────┐
+│            Target             │   Type   │ Vulnerabilities │
+├───────────────────────────────┼──────────┼─────────────────┤
+│ forge-api:0.2.0 (debian 13.8) │  debian  │        0        │
+├───────────────────────────────┼──────────┼─────────────────┤
+│ usr/local/bin/forge-api       │ gobinary │        0        │
+└───────────────────────────────┴──────────┴─────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+scan_image=passed image=forge-api:0.2.0 severity=HIGH,CRITICAL
+scan_rc=0
+
+== Trivy version and vulnerability DB metadata (post-scan) ==
+$ trivy --version
+Version: 0.77.0
+Vulnerability DB:
+  Version: 2
+  UpdatedAt: 2026-12-24 19:11:03.116326841 +0000 UTC
+  NextUpdate: 2026-12-25 19:11:03.116326419 +0000 UTC
+  DownloadedAt: 2026-12-24 22:07:00.095624961 +0000 UTC
+
+== scan-image.sh argument and reference validation ==
+$ bash scripts/scan-image.sh
+no_arg_rc=2
+$ bash scripts/scan-image.sh --bogus
+bogus_rc=2
+$ bash scripts/scan-image.sh a b
+two_arg_rc=2
+$ bash scripts/scan-image.sh forge-api:latest
+latest_rc=1
+$ bash scripts/scan-image.sh forge-api
+untagged_rc=1
+$ bash scripts/scan-image.sh 'forge-api@sha256:abc'
+bad_digest_rc=1
+$ bash scripts/scan-image.sh --help
+help_rc=0
+Validation summary: no_arg_rc=2 bogus_rc=2 two_arg_rc=2 latest_rc=1 untagged_rc=1 bad_digest_rc=1 help_rc=0
+
+== Helper shim test: Trivy version mismatch is refused ==
+$ PATH="<temp-shim-with-trivy-9.9.9>:$PATH" bash scripts/scan-image.sh forge-api:0.2.0
+pin_mismatch_rc=1 out=ERROR: trivy 9.9.9 does not match pinned TRIVY_VERSION=v0.77.0
+pin_mismatch_gate=passed
+
+== Helper shim test: finding exit code propagates as gate failure ==
+$ PATH="<temp-shim-with-trivy-exit-1>:$PATH" bash scripts/scan-image.sh forge-api:0.2.0
+finding_gate_rc=1
+  OK: trivy 0.77.0 matches scripts/versions.env
+  scan_image_ref=forge-api:0.2.0
+  scan_image_id=sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98
+  FAKE-TRIVY-FINDING
+  scan_image=failed image=forge-api:0.2.0 severity=HIGH,CRITICAL trivy_exit=1
+finding_gate_propagation=passed
+
+== Missing local image is refused without a remote pull ==
+$ bash scripts/scan-image.sh forge-api:9.9.9
+missing_image_rc=1 out=OK: trivy 0.77.0 matches scripts/versions.env
+ERROR: image 'forge-api:9.9.9' is not present in the local Docker daemon; build or load it first
+missing_local_image_no_pull=passed
+
+== Static checks ==
+$ for script in scripts/*.sh; do bash -n "$script"; done
+bash_n_all=passed
+$ bash scripts/scan-image.sh --help >/dev/null
+scan_help=passed (exit 0)
+$ git diff --check
+git_diff_check=passed
+
+Diagnostics and notes:
+- Exact gate command: `bash scripts/scan-image.sh forge-api:0.2.0` resolves `scripts/versions.env` (`TRIVY_VERSION="v0.77.0"`), verifies the installed Trivy version, inspects the local Docker image first (no remote pull path), then runs `trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --no-progress --disable-telemetry --skip-version-check forge-api:0.2.0`.
+- No ignore file, `--ignore-unfixed`, severity lowering, or `--exit-code 0` option is used. A real Trivy finding exits `1` and propagates as `scan_image=failed`; the shim test confirmed that behavior without altering the real scan. The actual promoted `forge-api:0.2.0` image scan exited 0 with 0 HIGH/CRITICAL vulnerabilities in both targets (Debian 13.8, 6 packages; Go binary `/usr/local/bin/forge-api`).
+- First run downloaded Trivy vulnerability DB version 2 (UpdatedAt 2026-12-24 19:11:03 UTC, DownloadedAt 2026-12-24 22:07:00 UTC); the ~2m39s duration was DB download, not a scan failure. Trivy logs use the host's +03:30 local timezone; all evidence header timestamps are UTC.
+- Installed Trivy provenance: release `v0.77.0` asset `trivy_0.77.0_Linux-64bit.tar.gz` matched `trivy_0.77.0_checksums.txt` SHA-256 `c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6` (no checksum mismatch, no installer script).
+- Image identity/digest and size are unchanged from Step 2.2 (`sha256:74578c79717320c436409fe3d27ca88aadf71522e5e071d22a838110495fec98`, 23,282,679 bytes, 14 layers); see `docs/evidence/phase-2/2.4-image-size.txt`. No rebuild, no cluster changes, and no manifest changes occurred in Step 2.4.
+- Temporary `.tmp-step24-*` logs/scripts and shim directories were removed after evidence capture.

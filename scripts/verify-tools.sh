@@ -30,7 +30,7 @@ Usage: scripts/verify-tools.sh --inventory | --strict
 Pinned variables read by --strict (exact versions, optional leading "v"):
   GIT_VERSION DOCKER_VERSION KUBECTL_VERSION KIND_VERSION KIND_NODE_IMAGE
   HELM_VERSION JQ_VERSION YQ_VERSION CURL_VERSION GO_VERSION KUBECONFORM_VERSION
-  BUSYBOX_IMAGE GO_BUILDER_IMAGE RUNTIME_BASE_IMAGE
+  TRIVY_VERSION BUSYBOX_IMAGE GO_BUILDER_IMAGE RUNTIME_BASE_IMAGE
 
   KIND_NODE_IMAGE, BUSYBOX_IMAGE, GO_BUILDER_IMAGE, and RUNTIME_BASE_IMAGE must
   all be pinned by digest. GO_BUILDER_IMAGE and RUNTIME_BASE_IMAGE defaults in
@@ -88,6 +88,10 @@ extract_version() {
     kubeconform)
       kubeconform -v 2>/dev/null \
         | awk 'NR==1 {for (i=1; i<=NF; i++) if ($i ~ /^v?[0-9]+\.[0-9]+/) {gsub(/^v/, "", $i); print $i; break}}'
+      ;;
+    trivy)
+      trivy --version 2>/dev/null \
+        | awk '/^Version:/ {print $2; exit}'
       ;;
     *)
       return 1
@@ -231,7 +235,7 @@ run_inventory() {
     virt_info="unknown"
   fi
 
-  for tool in git docker kubectl kind helm jq yq curl go kubeconform; do
+  for tool in git docker kubectl kind helm jq yq curl go kubeconform trivy; do
     if command -v "$tool" >/dev/null 2>&1; then
       ver="$(normalize_version "$(extract_version "$tool" || true)")"
       if [ -n "$ver" ]; then
@@ -392,6 +396,7 @@ run_strict() {
   check_tool "curl" curl CURL_VERSION
   check_tool "Go" go GO_VERSION
   check_tool "kubeconform" kubeconform KUBECONFORM_VERSION
+  check_tool "Trivy" trivy TRIVY_VERSION
 
   check_image_pin KIND_NODE_IMAGE
   check_image_pin BUSYBOX_IMAGE
